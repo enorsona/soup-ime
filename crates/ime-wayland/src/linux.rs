@@ -8,7 +8,7 @@
 //! - 未被消费的按键经 `zwp_virtual_keyboard_v1` 原样转发给应用。
 //! - 控制面（状态/切方案/延迟）走 Unix socket，不在热路径上。
 
-use crate::{control, keymap};
+use crate::{control, keymap, xkb::Xkb};
 use calloop::generic::Generic;
 use calloop::{EventLoop, Interest, Mode, PostAction};
 use calloop_wayland_source::WaylandSource;
@@ -52,6 +52,7 @@ struct App {
     active: bool,
     done_serial: u32,
     xkb_mods: u32,
+    xkb: Option<Xkb>,
     forwarded: HashSet<u32>,
     control: UnixListener,
     running: bool,
@@ -87,11 +88,15 @@ impl App {
 
     fn on_key(&mut self, time: u32, key: u32, state: WEnum<wl_keyboard::KeyState>) {
         let pressed = matches!(state, WEnum::Value(wl_keyboard::KeyState::Pressed));
-        let mut mods = keymap::modifiers(self.xkb_mods);
+        // xkbcommon：按当前 keymap 与修饰键状态得到 keysym（含 Shift 后的字符、非 US 布局）
+        let (sym, mut mods) = match &self.xkb {
+            Some(x) => (Some(x.keysym(key)).filter(|&s| s != 0), x.rime_modifiers()),
+            None => (keymap::keysym(key, self.xkb_mods & 1 != 0), keymap::modifiers(self.xkb_mods)),
+        };
         if !pressed {
             mods = mods | Modifiers::RELEASE;
         }
-        let handled = match keymap::keysym(key, self.xkb_mods & 1 != 0) {
+        let handled = match sym {
             // 按下时已转发给应用的键，松开也转发，不再喂给引擎
             Some(sym) if !self.forwarded.contains(&key) => self.feed(KeyEvent::with(sym, mods)),
             _ => false,
@@ -281,6 +286,7 @@ pub fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
         active: false,
         done_serial: 0,
         xkb_mods: 0,
+        xkb: None,
         forwarded: HashSet::new(),
         control,
         running: true,
@@ -333,13 +339,23 @@ impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for App {
         match event {
             Event::Keymap { format, fd, size } => {
                 if let (Some(vk), WEnum::Value(f)) = (&app.vk, format) {
+                    // 虚拟键盘用同一份 keymap，转发的按键在应用侧解释一致
                     vk.keymap(u32::from(f), fd.as_fd(), size);
                     app.vk_has_keymap = true;
+                }
+                if format == WEnum::Value(wl_keyboard::KeymapFormat::XkbV1) {
+                    match Xkb::from_fd(fd, size) {
+                        Some(x) => app.xkb = Some(x),
+                        None => eprintln!("warning: failed to compile keymap; using built-in US table"),
+                    }
                 }
             }
             Event::Key { time, key, state, .. } => app.on_key(time, key, state),
             Event::Modifiers { mods_depressed, mods_latched, mods_locked, group, .. } => {
                 app.xkb_mods = mods_depressed | mods_latched;
+                if let Some(x) = &mut app.xkb {
+                    x.update_mask(mods_depressed, mods_latched, mods_locked, group);
+                }
                 if let Some(vk) = &app.vk {
                     vk.modifiers(mods_depressed, mods_latched, mods_locked, group);
                 }

@@ -1,7 +1,5 @@
-//! evdev 键码 → keysym。
-//!
-//! 原型阶段内置一张 US 布局表（够打拼音/假名罗马字）。TODO: 换成 xkbcommon，
-//! 用键盘抓取事件里收到的 keymap 做真正的布局与修饰键映射。
+//! 兜底键位表：仅在合成器还没发来 keymap（理论上不会发生）时使用。
+//! 正常路径见 [`crate::xkb`]：用键盘抓取事件里的 keymap 交给 xkbcommon 做布局与修饰键映射。
 
 pub fn keysym(evdev: u32, shift: bool) -> Option<u32> {
     use ime_core::keysym as k;

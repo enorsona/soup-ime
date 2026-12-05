@@ -6,6 +6,8 @@ mod control;
 mod keymap;
 #[cfg(target_os = "linux")]
 mod linux;
+#[cfg(target_os = "linux")]
+mod xkb;
 
 #[cfg(target_os = "linux")]
 fn main() {
