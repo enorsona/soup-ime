@@ -37,6 +37,11 @@ final class SoupCore {
 /// 简单的文件日志：~/Library/Logs/SoupIME/soup-ime.log（同时写 NSLog）。
 enum Log {
     private static let queue = DispatchQueue(label: "soup-ime.log")
+    private static let fmt: ISO8601DateFormatter = {
+        let f = ISO8601DateFormatter()
+        f.timeZone = .current   // 本地时间（带时区偏移）
+        return f
+    }()
 
     static func write(_ msg: String) {
         NSLog("soup-ime: %@", msg)
@@ -44,7 +49,7 @@ enum Log {
             let dir = SoupCore.logDir
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
             let url = dir.appendingPathComponent("soup-ime.log")
-            let line = "\(ISO8601DateFormatter().string(from: Date())) \(msg)\n"
+            let line = "\(fmt.string(from: Date())) \(msg)\n"
             if let h = try? FileHandle(forWritingTo: url) {
                 h.seekToEndOfFile()
                 h.write(line.data(using: .utf8)!)
