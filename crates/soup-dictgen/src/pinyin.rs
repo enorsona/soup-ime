@@ -1,7 +1,7 @@
 //! 全拼词典生成：jieba `dict.txt`（词 + 词频）+ mozillazg `pinyin-data`（单字读音）+ `phrase-pinyin-data`（词语读音）
 //! → Rime `soup_pinyin.dict.yaml`。
 //!
-//!   soup-dictgen pinyin --jieba F --pinyin-data F --phrase-pinyin F --out F [--min-freq N] [--weight-scale N]
+//!   soup-dictgen pinyin --jieba F --pinyin-data F --phrase-pinyin F --out F [--min-freq N] [--weight-scale N] [--keep-interjections]
 //!
 //! 规则（没有任何手写词条）：
 //! - 读音一律无声调，ü 写成 v（nv、lv），ê 写成 e，ḿ ń ň ǹ 写成 m n。
@@ -13,6 +13,8 @@
 //!   2. `composed`—— 没有时，用词典里已有的更短词语的读音拼出整词（动态规划，优先长片段，如 银行卡 = 银行 + 卡），
 //!                   这样 “银行卡” 里的 “行” 读 háng 而不是单字的第一个读音 xíng；
 //!   3. `chars`   —— 实在拼不出才逐字取第一个读音（最常用读音）。其中含多音字的词记为 `chars_polyphone`（读音可能出错）。
+//! - 去掉含叹词音节 n / ng / m / hm / hng 的读音（嗯、哼、唔…仍可用 en / heng / wu 等常规读音输入）。
+//!   否则 `gong'n` 里的 n 会被当成完整音节「嗯」，整句「共嗯」压过简拼「功能」。`--keep-interjections` 可保留。
 //! - 输出按 (读音, weight 降序, 词) 排序，结果完全确定。
 //! - 统计信息打印到 stderr。
 
@@ -85,12 +87,17 @@ struct Stats {
     jieba_skipped_lowfreq: usize,
     phrase_bad_lines: usize,
     char_reading_bad: usize,
+    interjection_dropped: usize,
 }
+
+/// 只当叹词用、又会和简拼冲突的音节。
+const INTERJECTION_SYLLABLES: &[&str] = &["n", "ng", "m", "hm", "hng"];
 
 pub fn run(args: Vec<String>) {
     let (mut jieba, mut pd, mut pp, mut out) = (None, None, None, None);
     let mut min_freq: u64 = 3;
     let mut weight_scale: u64 = WEIGHT_SCALE;
+    let mut keep_interjections = false;
     let mut it = args.into_iter();
     while let Some(a) = it.next() {
         match a.as_str() {
@@ -98,6 +105,7 @@ pub fn run(args: Vec<String>) {
             "--pinyin-data" => pd = it.next().map(PathBuf::from),
             "--phrase-pinyin" => pp = it.next().map(PathBuf::from),
             "--out" => out = it.next().map(PathBuf::from),
+            "--keep-interjections" => keep_interjections = true,
             "--weight-scale" => {
                 weight_scale = it
                     .next()
@@ -324,6 +332,11 @@ pub fn run(args: Vec<String>) {
         }
     }
 
+    if !keep_interjections {
+        let before = rows.len();
+        rows.retain(|r| !r.0.split(' ').any(|s| INTERJECTION_SYLLABLES.contains(&s)));
+        st.interjection_dropped = before - rows.len();
+    }
     rows.sort_by(|a, b| a.0.cmp(&b.0).then(b.1.cmp(&a.1)).then(a.2.cmp(&b.2)));
     rows.dedup();
     let mut text = String::with_capacity(rows.len() * 32);
@@ -346,7 +359,7 @@ pub fn run(args: Vec<String>) {
     eprintln!(
         "chars: {} ({} readings); words: {} (jieba >= {min_freq}; {} only from phrase-pinyin-data)\n\
          word readings: exact={} composed-from-shorter-phrases={} per-char-fallback={} (of which contain polyphonic chars={}); words given alternate readings={}\n\
-         skipped: jieba non-CJK={} jieba low-freq={} bad phrase lines={} bad char readings={}\n\
+         skipped: jieba non-CJK={} jieba low-freq={} bad phrase lines={} bad char readings={} interjection readings (n/ng/m/hm/hng)={}\n\
          wrote {} entries ({:.1} MB) to {}",
         st.chars,
         st.char_readings,
@@ -361,6 +374,7 @@ pub fn run(args: Vec<String>) {
         st.jieba_skipped_lowfreq,
         st.phrase_bad_lines,
         st.char_reading_bad,
+        st.interjection_dropped,
         rows.len(),
         text.len() as f64 / 1e6,
         out.display()
@@ -368,7 +382,7 @@ pub fn run(args: Vec<String>) {
 }
 
 fn usage() -> ! {
-    eprintln!("usage: soup-dictgen pinyin --jieba F --pinyin-data F --phrase-pinyin F --out F [--min-freq N] [--weight-scale N]");
+    eprintln!("usage: soup-dictgen pinyin --jieba F --pinyin-data F --phrase-pinyin F --out F [--min-freq N] [--weight-scale N] [--keep-interjections]");
     std::process::exit(2);
 }
 

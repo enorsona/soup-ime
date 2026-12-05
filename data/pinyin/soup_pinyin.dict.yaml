@@ -29308,8 +29308,6 @@ use_preset_vocabulary: false
 不哼声	bu heng sheng	6000000
 不哼一声	bu heng yi qing	3000000
 不哼一声	bu heng yi sheng	6000000
-不哼声	bu hng sheng	3000000
-不哼一声	bu hng yi sheng	3000000
 不共载天	bu hong zai tian	3000000
 钚后元素	bu hou yuan su	9000000
 不护细行	bu hu xi xing	9000000
@@ -141063,8 +141061,6 @@ use_preset_vocabulary: false
 哼哼唧唧	heng heng ji ji	6000000
 哼哼唧唧	heng heng ji jie	3000000
 哼哼唧唧	heng heng jie ji	3000000
-哼哼	heng hng	153000000
-哼哼哈哈	heng hng ha ha	9000000
 横话	heng hua	9000000
 恒化培养	heng hua pei yang	6000000
 恒化培养	heng hua pou yang	3000000
@@ -141402,21 +141398,6 @@ use_preset_vocabulary: false
 横坐标	heng zuo biao	42000000
 横座标	heng zuo biao	6000000
 横坐标轴	heng zuo biao zhou	6000000
-噷	hm	171000000
-哼	hng	1869000000
-哼唱	hng chang	15000000
-哼哧	hng chi	3000000
-哼出	hng chu	3000000
-哼歌	hng ge	3000000
-哼哼	hng heng	153000000
-哼哼哈哈	hng heng ha ha	9000000
-哼唧	hng ji	3000000
-哼起	hng qi	3000000
-哼起来	hng qi lai	3000000
-哼声	hng sheng	3000000
-哼腰	hng yao	3000000
-哼唷	hng yo	3000000
-哼着唱	hng zhe chang	3000000
 红	hong	35796000000
 共	hong	13797000000
 鸿	hong	7338000000
@@ -233534,10 +233515,6 @@ use_preset_vocabulary: false
 略传	lve zhuan	3000000
 掠走	lve zou	441000000
 略作	lve zuo	180000000
-唔	m	102000000
-呒	m	33000000
-呣	m	9000000
-嘸	m	3000000
 吗	ma	63735000000
 马	ma	59754000000
 骂	ma	21141000000
@@ -253007,13 +252984,6 @@ use_preset_vocabulary: false
 模组化	mu zu hua	3000000
 木钻	mu zuan	15000000
 木作	mu zuo	9000000
-嗯	n	5310000000
-唔	n	51000000
-哽	n	9000000
-哏	n	6000000
-㕶	n	3000000
-咹	n	3000000
-嗯帮忙	n bang mang	6000000
 那	na	234021000000
 拿	na	59868000000
 内	na	27891000000
@@ -258162,12 +258132,6 @@ use_preset_vocabulary: false
 耐住	neng zhu	3000000
 能之士	neng zhu shi	3000000
 耐渍性	neng zi xing	3000000
-嗯	ng	1329000000
-唔	ng	255000000
-哽	ng	15000000
-㕶	ng	3000000
-嗯帮忙	ng bang mang	3000000
-唔该晒	ng gai shai	3000000
 你	ni	703761000000
 呢	ni	17175000000
 泥	ni	9675000000
@@ -278604,8 +278568,6 @@ use_preset_vocabulary: false
 启衡	qi heng	9000000
 七横八竖	qi heng ba shu	9000000
 气哼哼	qi heng heng	96000000
-气哼哼	qi heng hng	24000000
-气哼哼	qi hng heng	24000000
 起哄	qi hong	579000000
 欺哄	qi hong	27000000
 祁红	qi hong	15000000
@@ -431032,7 +430994,6 @@ use_preset_vocabulary: false
 亦能覆舟	yi neng fu zhou	6000000
 伊能静	yi neng jing	6000000
 异能者	yi neng zhe	9000000
-咿唔	yi ng	3000000
 印尼	yi ni	600000000
 旖旎	yi ni	105000000
 印尼队	yi ni dui	72000000
@@ -434534,7 +434495,6 @@ use_preset_vocabulary: false
 薏苡明珠	yi yi meng zhu	3000000
 薏苡明珠	yi yi ming zhu	6000000
 施易男	yi yi nan	3000000
-咿咿唔唔	yi yi ng wu	3000000
 以意逆志	yi yi ni zhi	6000000
 移易迁变	yi yi qian bian	6000000
 易宜曲	yi yi qu	51000000
@@ -434549,7 +434509,6 @@ use_preset_vocabulary: false
 熠熠升起	yi yi sheng qi	9000000
 异议书	yi yi shu	9000000
 以意为之	yi yi wei zhi	9000000
-咿咿唔唔	yi yi wu ng	3000000
 一亿五千万	yi yi wu qian wan	15000000
 咿咿唔唔	yi yi wu wu	6000000
 依依惜别	yi yi xi bie	45000000
@@ -472371,7 +472330,6 @@ use_preset_vocabulary: false
 智能整句	zhi neng zheng ju	6000000
 职能资本	zhi neng zi ben	6000000
 职能作用	zhi neng zuo yong	6000000
-吱唔	zhi ng	3000000
 执泥	zhi ni	9000000
 滞泥	zhi ni	6000000
 埃尼克	zhi ni ke	3000000
