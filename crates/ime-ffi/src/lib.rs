@@ -331,8 +331,7 @@ pub unsafe extern "C" fn soup_engine_render_bgra(
 ) -> *mut u8 {
     let e = &mut *engine;
     let snap = e.ime.current().clone();
-    let keys = ime_render::page_keys_for_schema(&(*engine).ime.engine().status().schema_id);
-    let view = CandidateView::from_snapshot_with_keys(&snap, keys);
+    let view = CandidateView::from_snapshot(&snap);
     match e.renderer.render(&view, scale) {
         Some(pm) => {
             *width = pm.width();

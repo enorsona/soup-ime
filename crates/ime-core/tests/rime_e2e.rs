@@ -243,6 +243,42 @@ fn japanese_end_to_end() {
     assert!(ime.current().preedit.as_ref().unwrap().text.ends_with('-'));
     ime.on_key(KeyEvent::press(keysym::ESCAPE));
 
+    // JIS 上 '-' 右边的 ^（以及 ~）在有候选时翻到下一页，不能把 '^' / '＾' 直接上屏
+    typ(&mut ime, "ka");
+    let page0 = texts(&ime);
+    assert!(
+        page0.len() >= 5,
+        "japanese 'ka' should have multiple pages, got {page0:?}"
+    );
+    let (u, _) = ime.on_key(KeyEvent::from_char('^').unwrap());
+    assert!(
+        u.handled && u.commit.is_none(),
+        "caret must page, not commit, when the menu is open"
+    );
+    assert_eq!(
+        u.snapshot.menu.page_no, 1,
+        "asciicircum pages down in Japanese"
+    );
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+    typ(&mut ime, "ka");
+    let (u, _) = ime.on_key(KeyEvent::from_char('~').unwrap());
+    assert!(
+        u.handled && u.commit.is_none(),
+        "tilde must page, not commit, when the menu is open"
+    );
+    assert_eq!(
+        u.snapshot.menu.page_no, 1,
+        "asciitilde pages down in Japanese"
+    );
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+    // 没有候选菜单时，^ 仍是普通字符（日文标点 ＾）
+    let (u, _) = ime.on_key(KeyEvent::from_char('^').unwrap());
+    assert_eq!(
+        u.commit.as_deref(),
+        Some("＾"),
+        "caret without a menu stays punctuation"
+    );
+
     // 日文标点：',' → 、
     let (u, _) = ime.on_key(KeyEvent::from_char(',').unwrap());
     assert_eq!(u.commit.as_deref(), Some("、"));

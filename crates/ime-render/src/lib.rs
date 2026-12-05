@@ -12,8 +12,6 @@ pub struct CandidateView<'a> {
     pub preedit: Option<&'a str>,
     pub items: Vec<Item<'a>>,
     pub highlighted: usize,
-    /// 底部翻页提示，例如 `-/=翻页  2…`
-    pub footer: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -38,7 +36,6 @@ impl<'a> CandidateView<'a> {
                 })
                 .collect(),
             highlighted: menu.highlighted,
-            footer: page_hint_string(menu, "-/="),
         }
     }
 
@@ -46,37 +43,8 @@ impl<'a> CandidateView<'a> {
         Self::from_menu(s.preedit.as_ref().map(|p| p.text.as_str()), &s.menu)
     }
 
-    pub fn from_snapshot_with_keys(s: &'a Snapshot, keys: &str) -> Self {
-        let mut v = Self::from_menu(s.preedit.as_ref().map(|p| p.text.as_str()), &s.menu);
-        v.footer = page_hint_string(&s.menu, keys);
-        v
-    }
-
     pub fn is_empty(&self) -> bool {
         self.items.is_empty() && self.preedit.is_none()
-    }
-}
-
-/// 有候选时提示翻页键。第 1 页且还有下页时写 `1…`，已经翻过或到末页时写页码。
-pub fn page_hint_string(menu: &Menu, keys: &str) -> Option<String> {
-    if menu.candidates.is_empty() {
-        return None;
-    }
-    let n = menu.page_no + 1;
-    let rest = if menu.is_last_page {
-        String::new()
-    } else {
-        "…".into()
-    };
-    Some(format!("{keys}翻页  {n}{rest}"))
-}
-
-/// 日文方案 '-' 是长音，提示用 =/+；中文（按 US 布局解释）用 -/=。
-pub fn page_keys_for_schema(schema_id: &str) -> &'static str {
-    if schema_id == "soup_japanese" {
-        "=/+"
-    } else {
-        "-/="
     }
 }
 
@@ -199,10 +167,6 @@ impl Renderer {
         if t.horizontal && !view.items.is_empty() {
             y += t.line_height;
         }
-        if let Some(f) = &view.footer {
-            width = width.max(self.measure(f));
-            y += t.line_height;
-        }
         Layout {
             width: (width + 2.0 * t.padding).ceil(),
             height: (y + t.padding).ceil(),
@@ -306,14 +270,6 @@ impl Renderer {
                 self.draw_text(&mut pm, &text, x, ry, c, scale);
                 x += self.measure(&text) + gap;
             }
-        }
-        if let Some(f) = &view.footer {
-            let fy = if let Some((_, ry, _, rh)) = layout.item_rects.last() {
-                ry + rh
-            } else {
-                t.padding
-            };
-            self.draw_text(&mut pm, f, t.padding, fy, t.comment, scale);
         }
         Some(pm)
     }
