@@ -115,7 +115,7 @@ soup-ime 每次启动会把 `rime/` 和 `data/*/` 同步到 Rime 用户目录：
 3. 系统设置 → 键盘 → 输入法 → 编辑… → “+” → 简体中文 → **Soup 输入法** → 添加。
 4. 首次切到它时会在后台部署 Rime（编译全拼词库几秒、日文词库约 5–10 秒），期间按键直接交给应用。
 
-按键：数字/空格选词，`-` `=` 翻页，Esc 取消，单击 Shift 切中英，`Ctrl+Shift+Space`（或 `Option+Shift`）在全拼和日文之间切换，`Ctrl+Shift+T` 进入九宫格（`Ctrl+Shift+Space` 回全拼）。全拼无声调，ü 写 `v`（nv、lv），支持整句、`nh`→你好 这样的首字母简拼和用户词频学习。
+按键：数字/空格选词；有候选时 `-` 上一页、`=` 或 `+`（0 旁边的加号）下一页（候选窗底部有提示）；Esc 取消；单击 Shift 切中英；`Ctrl+Shift+Space`（或 `Option+Shift`）在全拼和日文之间切换；`Ctrl+Shift+T` 进入九宫格（`Ctrl+Shift+Space` 回全拼）。日文方案里 `-` 是长音，只用 `=` / `+` 翻页。全拼无声调，ü 写 `v`（nv、lv），支持整句、`nh`→你好 这样的首字母简拼和用户词频学习。
 日志：`~/Library/Logs/SoupIME/soup-ime.log`（启动/错误）、`latency.log`（每键一行，每 200 键一段 p50/p95 统计）、Rime 自身日志。
 Rime 用户目录：`~/Library/Application Support/SoupIME/rime`（不碰 `~/Library/Rime` 和鼠须管）。
 

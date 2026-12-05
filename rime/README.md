@@ -18,7 +18,7 @@ soup-ime 启动时把这里的 yaml（以及 `../data/*/` 下的数据）同步�
 
 - **中文全拼** `soup_pinyin`：无声调，ü 用 `v`；整句、首字母简拼（`nh`、`zhg`）、用户词频学习（`soup_pinyin.userdb`）、连续上屏学新词。词典由 `scripts/gen-pinyin-dict.sh` 从 jieba + pinyin-data + phrase-pinyin-data 生成（均为 MIT，见 `../data/pinyin/NOTICE.md`）。不依赖 luna_pinyin / essay / opencc，也不读取鼠须管的共享数据。
 - **九宫格** `soup_t9`：2=abc 3=def 4=ghi 5=jkl 6=mno 7=pqrs 8=tuv 9=wxyz，1 或空格是音节分隔。数字被输入占用，所以选词键是字母 `a s d f g h j`。同一份词典（table）、独立的 prism（`translator/prism: soup_t9`，否则会覆盖全拼的 prism——这是个坑）和独立的用户词库。当前数字串对应哪些拼音音节（给以后的“拼音选择栏”）由 `ime-core::t9` 提供，`soup-cli --t9 DIGITS` 可以看。桌面上 `Ctrl+Shift+T` 进入。
-- **日文** `soup_japanese`：方案文件是原创的；词典由 `scripts/gen-japanese-dict.sh` 从固定版本的 Mozc 开源词典转换而来（许可见 `../data/japanese/`）。写法：Hepburn 为主，也认 si/ti/tu/hu/zi、sya/tya/zya、nn、`n'`；长音用 `-`；翻页用 PageUp/PageDown 或 `=`。
+- **日文** `soup_japanese`：方案文件是原创的；词典由 `scripts/gen-japanese-dict.sh` 从固定版本的 Mozc 开源词典转换而来（许可见 `../data/japanese/`）。写法：Hepburn 为主，也认 si/ti/tu/hu/zi、sya/tya/zya、nn、`n'`；长音用 `-`；翻页用 PageUp/PageDown，或 `=` / `+`（日文里 `-` 是长音，不翻页）。
 - **英文**：Rime 的 ascii 模式（单击 Shift），不需要单独方案。
 - Rime 会记住上次用的方案（`user.yaml`），所以进过九宫格后下次启动还是九宫格；`Ctrl+Shift+Space` 回全拼。
 

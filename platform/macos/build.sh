@@ -41,6 +41,11 @@ cp "$ROOT"/third_party/librime-macos/* "$APP/Contents/Resources/licenses/librime
 ICON_CACHE="$HERE/build/soup.tiff"
 [ -f "$ICON_CACHE" ] || swift "$HERE/tools/make_icon.swift" "$ICON_CACHE" >/dev/null
 cp "$ICON_CACHE" "$APP/Contents/Resources/soup.tiff"
+# 输入法菜单的本地化名字（没有的话菜单会显示 wang.nekotail.inputmethod.SoupIME.Hans）
+for d in "$HERE"/Resources/*.lproj; do
+  [ -d "$d" ] || continue
+  cp -R "$d" "$APP/Contents/Resources/"
+done
 
 swiftc -O -module-name SoupIME \
   -import-objc-header "$ROOT/crates/ime-ffi/include/soup_ime.h" \

@@ -1,0 +1,5 @@
+/* 输入法菜单里显示的名字。键必须和 TISInputSourceID 一致，否则菜单会露出原始 id。 */
+"CFBundleName" = "SoupIME";
+"CFBundleDisplayName" = "Soup 输入法";
+"wang.nekotail.inputmethod.SoupIME" = "Soup 输入法";
+"wang.nekotail.inputmethod.SoupIME.Hans" = "Soup 输入法";

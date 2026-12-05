@@ -79,4 +79,7 @@ punctuator:
 key_binder:
   bindings:
     - { when: always, accept: "Control+Shift+space", select: soup_pinyin }
+    # 日文里 - 是长音，不绑翻页；= 或 + 下一页，PageUp 上一页
     - { when: has_menu, accept: equal, send: Page_Down }
+    - { when: has_menu, accept: plus, send: Page_Down }
+    - { when: has_menu, accept: "Shift+equal", send: Page_Down }

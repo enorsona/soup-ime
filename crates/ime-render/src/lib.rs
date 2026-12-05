@@ -12,6 +12,8 @@ pub struct CandidateView<'a> {
     pub preedit: Option<&'a str>,
     pub items: Vec<Item<'a>>,
     pub highlighted: usize,
+    /// 底部翻页提示，例如 `-/=翻页  2…`
+    pub footer: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -29,9 +31,14 @@ impl<'a> CandidateView<'a> {
                 .candidates
                 .iter()
                 .enumerate()
-                .map(|(i, c)| Item { label: menu.label(i), text: &c.text, comment: c.comment.as_deref() })
+                .map(|(i, c)| Item {
+                    label: menu.label(i),
+                    text: &c.text,
+                    comment: c.comment.as_deref(),
+                })
                 .collect(),
             highlighted: menu.highlighted,
+            footer: page_hint_string(menu),
         }
     }
 
@@ -42,6 +49,20 @@ impl<'a> CandidateView<'a> {
     pub fn is_empty(&self) -> bool {
         self.items.is_empty() && self.preedit.is_none()
     }
+}
+
+/// 有候选时提示翻页键。第 1 页且还有下页时写 `1…`，已经翻过或到末页时写页码。
+pub fn page_hint_string(menu: &Menu) -> Option<String> {
+    if menu.candidates.is_empty() {
+        return None;
+    }
+    let n = menu.page_no + 1;
+    let rest = if menu.is_last_page {
+        String::new()
+    } else {
+        "…".into()
+    };
+    Some(format!("-/=翻页  {n}{rest}"))
 }
 
 /// 布局结果（逻辑像素，乘以 scale 前）。
@@ -103,7 +124,11 @@ impl Renderer {
     }
 
     pub fn with_font_system(fonts: FontSystem, theme: Theme) -> Self {
-        Self { fonts, cache: SwashCache::new(), theme }
+        Self {
+            fonts,
+            cache: SwashCache::new(),
+            theme,
+        }
     }
 
     fn shape(&mut self, text: &str, scale: f32) -> (Buffer, f32) {
@@ -159,13 +184,33 @@ impl Renderer {
         if t.horizontal && !view.items.is_empty() {
             y += t.line_height;
         }
-        Layout { width: (width + 2.0 * t.padding).ceil(), height: (y + t.padding).ceil(), item_rects: rects }
+        if let Some(f) = &view.footer {
+            width = width.max(self.measure(f));
+            y += t.line_height;
+        }
+        Layout {
+            width: (width + 2.0 * t.padding).ceil(),
+            height: (y + t.padding).ceil(),
+            item_rects: rects,
+        }
     }
 
     fn segments<'a>(&self, item: &'a Item<'a>) -> Vec<Segment<'a>> {
-        let mut v = vec![Segment { text: &item.label, color: self.theme.label }, Segment { text: item.text, color: self.theme.text }];
+        let mut v = vec![
+            Segment {
+                text: &item.label,
+                color: self.theme.label,
+            },
+            Segment {
+                text: item.text,
+                color: self.theme.text,
+            },
+        ];
         if let Some(c) = item.comment {
-            v.push(Segment { text: c, color: self.theme.comment });
+            v.push(Segment {
+                text: c,
+                color: self.theme.comment,
+            });
         }
         v
     }
@@ -185,13 +230,31 @@ impl Renderer {
         }
         let layout = self.layout(view);
         let t = self.theme.clone();
-        let (pw, ph) = ((layout.width * scale).ceil() as u32, (layout.height * scale).ceil() as u32);
+        let (pw, ph) = (
+            (layout.width * scale).ceil() as u32,
+            (layout.height * scale).ceil() as u32,
+        );
         let mut pm = Pixmap::new(pw.max(1), ph.max(1))?;
         let ts = Transform::from_scale(scale, scale);
 
-        if let Some(bg) = rounded_rect(0.5, 0.5, layout.width - 1.0, layout.height - 1.0, t.corner_radius) {
+        if let Some(bg) = rounded_rect(
+            0.5,
+            0.5,
+            layout.width - 1.0,
+            layout.height - 1.0,
+            t.corner_radius,
+        ) {
             pm.fill_path(&bg, &paint(t.background), FillRule::Winding, ts, None);
-            pm.stroke_path(&bg, &paint(t.border), &Stroke { width: 1.0, ..Default::default() }, ts, None);
+            pm.stroke_path(
+                &bg,
+                &paint(t.border),
+                &Stroke {
+                    width: 1.0,
+                    ..Default::default()
+                },
+                ts,
+                None,
+            );
         }
 
         let mut y = t.padding;
@@ -208,16 +271,34 @@ impl Renderer {
             let selected = i == view.highlighted;
             if selected {
                 if let Some(hl) = rounded_rect(rx, ry, rw, rh, t.corner_radius / 2.0) {
-                    pm.fill_path(&hl, &paint(t.highlight_background), FillRule::Winding, ts, None);
+                    pm.fill_path(
+                        &hl,
+                        &paint(t.highlight_background),
+                        FillRule::Winding,
+                        ts,
+                        None,
+                    );
                 }
             }
             let mut x = rx + gap;
             for seg in self.segments(item) {
-                let c = if selected { t.highlight_text } else { seg.color };
+                let c = if selected {
+                    t.highlight_text
+                } else {
+                    seg.color
+                };
                 let text = seg.text.to_string();
                 self.draw_text(&mut pm, &text, x, ry, c, scale);
                 x += self.measure(&text) + gap;
             }
+        }
+        if let Some(f) = &view.footer {
+            let fy = if let Some((_, ry, _, rh)) = layout.item_rects.last() {
+                ry + rh
+            } else {
+                t.padding
+            };
+            self.draw_text(&mut pm, f, t.padding, fy, t.comment, scale);
         }
         Some(pm)
     }
@@ -230,31 +311,42 @@ impl Renderer {
         let (ox, oy) = ((x * scale).round() as i32, (y * scale).round() as i32);
         let (w, h) = (pm.width() as i32, pm.height() as i32);
         let pixels = pm.pixels_mut();
-        buf.draw(&mut self.fonts, &mut self.cache, color(c), |gx, gy, gw, gh, col| {
-            let a = col.a() as u32;
-            if a == 0 {
-                return;
-            }
-            for yy in gy..gy + gh as i32 {
-                for xx in gx..gx + gw as i32 {
-                    let (px, py) = (ox + xx, oy + yy);
-                    if px < 0 || py < 0 || px >= w || py >= h {
-                        continue;
-                    }
-                    let d = &mut pixels[(py * w + px) as usize];
-                    // src-over，目标为预乘 alpha
-                    let inv = 255 - a;
-                    let blend = |s: u8, dch: u8| ((s as u32 * a + dch as u32 * inv + 127) / 255) as u8;
-                    let r = blend(col.r(), d.red());
-                    let g = blend(col.g(), d.green());
-                    let b = blend(col.b(), d.blue());
-                    let na = (a + (d.alpha() as u32 * inv + 127) / 255).min(255) as u8;
-                    if let Some(p) = tiny_skia::PremultipliedColorU8::from_rgba(r.min(na), g.min(na), b.min(na), na) {
-                        *d = p;
+        buf.draw(
+            &mut self.fonts,
+            &mut self.cache,
+            color(c),
+            |gx, gy, gw, gh, col| {
+                let a = col.a() as u32;
+                if a == 0 {
+                    return;
+                }
+                for yy in gy..gy + gh as i32 {
+                    for xx in gx..gx + gw as i32 {
+                        let (px, py) = (ox + xx, oy + yy);
+                        if px < 0 || py < 0 || px >= w || py >= h {
+                            continue;
+                        }
+                        let d = &mut pixels[(py * w + px) as usize];
+                        // src-over，目标为预乘 alpha
+                        let inv = 255 - a;
+                        let blend =
+                            |s: u8, dch: u8| ((s as u32 * a + dch as u32 * inv + 127) / 255) as u8;
+                        let r = blend(col.r(), d.red());
+                        let g = blend(col.g(), d.green());
+                        let b = blend(col.b(), d.blue());
+                        let na = (a + (d.alpha() as u32 * inv + 127) / 255).min(255) as u8;
+                        if let Some(p) = tiny_skia::PremultipliedColorU8::from_rgba(
+                            r.min(na),
+                            g.min(na),
+                            b.min(na),
+                            na,
+                        ) {
+                            *d = p;
+                        }
                     }
                 }
-            }
-        });
+            },
+        );
     }
 }
 
@@ -274,7 +366,13 @@ mod tests {
 
     fn menu() -> Menu {
         Menu {
-            candidates: vec![Candidate::new("你好"), Candidate { text: "日本語".into(), comment: Some("にほんご".into()) }],
+            candidates: vec![
+                Candidate::new("你好"),
+                Candidate {
+                    text: "日本語".into(),
+                    comment: Some("にほんご".into()),
+                },
+            ],
             labels: vec!["1".into(), "2".into()],
             ..Default::default()
         }
@@ -292,7 +390,10 @@ mod tests {
         assert_eq!(pm.width(), (l.width * 2.0).ceil() as u32);
         // 高亮色应该出现在位图里
         let hl = Theme::default().highlight_background;
-        assert!(pm.pixels().iter().any(|p| p.red() == hl.0 && p.green() == hl.1 && p.blue() == hl.2));
+        assert!(pm
+            .pixels()
+            .iter()
+            .any(|p| p.red() == hl.0 && p.green() == hl.1 && p.blue() == hl.2));
         assert_eq!(to_bgra(&pm).len(), (pm.width() * pm.height() * 4) as usize);
     }
 

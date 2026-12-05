@@ -145,7 +145,18 @@ fn pinyin_end_to_end() {
     );
     ime.on_key(KeyEvent::from_char('-').unwrap());
     assert_eq!(texts(&ime), page0, "page up");
-    // Esc 清空
+    typ(&mut ime, "shi");
+    let page0 = texts(&ime);
+    let (u, _) = ime.on_key(KeyEvent::from_char('+').unwrap());
+    assert!(
+        u.handled && u.commit.is_none(),
+        "plus must not commit punctuation while the menu is open"
+    );
+    assert_eq!(u.snapshot.menu.page_no, 1, "plus pages down");
+    assert_ne!(texts(&ime), page0);
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+    typ(&mut ime, "shi"); // 下面 Esc 清空用
+                          // Esc 清空
     let (u, _) = ime.on_key(KeyEvent::press(keysym::ESCAPE));
     assert!(u.handled && u.snapshot.preedit.is_none() && u.commit.is_none());
 

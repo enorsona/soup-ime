@@ -1,0 +1,5 @@
+/* Input menu names. Keys must match TISInputSourceID. */
+"CFBundleName" = "SoupIME";
+"CFBundleDisplayName" = "Soup IME";
+"wang.nekotail.inputmethod.SoupIME" = "Soup IME";
+"wang.nekotail.inputmethod.SoupIME.Hans" = "Soup IME";

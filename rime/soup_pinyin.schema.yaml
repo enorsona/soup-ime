@@ -79,5 +79,9 @@ key_binder:
     - { when: always, accept: "Control+Shift+space", select: soup_japanese }
     - { when: always, accept: "Control+Shift+T", select: soup_t9 }
     - { when: always, accept: "Control+Shift+t", select: soup_t9 }
+    # 有候选时：- 上一页，= 或 +（0 旁边的加号，很多人习惯按这个）下一页
     - { when: has_menu, accept: minus, send: Page_Up }
     - { when: has_menu, accept: equal, send: Page_Down }
+    - { when: has_menu, accept: plus, send: Page_Down }
+    - { when: has_menu, accept: "Shift+equal", send: Page_Down }
+    - { when: has_menu, accept: "Shift+minus", send: Page_Up }
