@@ -112,7 +112,8 @@ type NotificationHandler =
 struct RimeApi {
     data_size: c_int,
     setup: Option<unsafe extern "C" fn(*mut RimeTraits)>,
-    set_notification_handler: Option<unsafe extern "C" fn(Option<NotificationHandler>, *mut c_void)>,
+    set_notification_handler:
+        Option<unsafe extern "C" fn(Option<NotificationHandler>, *mut c_void)>,
     initialize: Option<unsafe extern "C" fn(*mut RimeTraits)>,
     finalize: Option<unsafe extern "C" fn()>,
     start_maintenance: Option<unsafe extern "C" fn(Bool) -> Bool>,
@@ -141,7 +142,8 @@ struct RimeApi {
     set_option: Option<unsafe extern "C" fn(RimeSessionId, *const c_char, Bool)>,
     get_option: Option<unsafe extern "C" fn(RimeSessionId, *const c_char) -> Bool>,
     set_property: Option<unsafe extern "C" fn(RimeSessionId, *const c_char, *const c_char)>,
-    get_property: Option<unsafe extern "C" fn(RimeSessionId, *const c_char, *mut c_char, usize) -> Bool>,
+    get_property:
+        Option<unsafe extern "C" fn(RimeSessionId, *const c_char, *mut c_char, usize) -> Bool>,
     get_schema_list: Option<unsafe extern "C" fn(*mut RimeSchemaList) -> Bool>,
     free_schema_list: Option<unsafe extern "C" fn(*mut RimeSchemaList)>,
     get_current_schema: Option<unsafe extern "C" fn(RimeSessionId, *mut c_char, usize) -> Bool>,
@@ -179,12 +181,16 @@ pub enum RimeError {
 impl std::fmt::Display for RimeError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            RimeError::LibraryNotFound(tried) => write!(f, "librime not found (tried {tried:?}); set SOUP_RIME_LIB"),
+            RimeError::LibraryNotFound(tried) => {
+                write!(f, "librime not found (tried {tried:?}); set SOUP_RIME_LIB")
+            }
             RimeError::Load(e) => write!(f, "failed to load librime: {e}"),
             RimeError::MissingFunction(n) => write!(f, "librime api lacks {n}"),
             RimeError::Deploy => write!(f, "rime deployment failed"),
             RimeError::Session => write!(f, "failed to create rime session"),
-            RimeError::AlreadyInitialized => write!(f, "rime runtime already initialized with different options"),
+            RimeError::AlreadyInitialized => {
+                write!(f, "rime runtime already initialized with different options")
+            }
         }
     }
 }
@@ -226,32 +232,39 @@ impl RimeOptions {
     /// 平台默认数据目录。用户目录**不**默认复用鼠须管/小狼毫的目录：
     /// 两个前端同时打开同一个 userdb 会抢 LevelDB 锁。是否复用由用户显式配置。
     pub fn platform_default() -> Self {
-        let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+        let home = std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .unwrap_or_default();
         if cfg!(target_os = "macos") {
-            let mut o = Self::new(
-                "/Library/Input Methods/Squirrel.app/Contents/SharedSupport",
-                home.join("Library/Application Support/SoupIME/rime"),
-            );
+            // soup-ime 自带 default.yaml、方案和词典，全部安装在用户目录里；共享目录就指向用户目录，
+            // 不再读取鼠须管 / rime-prelude 的任何数据
+            let user = home.join("Library/Application Support/SoupIME/rime");
+            let mut o = Self::new(user.clone(), user);
             o.log_dir = Some(home.join("Library/Logs/SoupIME"));
             o
         } else if cfg!(windows) {
-            let appdata = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default();
-            Self::new("C:\\Program Files\\Rime\\weasel\\data", appdata.join("SoupIME\\rime"))
+            let appdata = std::env::var_os("APPDATA")
+                .map(PathBuf::from)
+                .unwrap_or_default();
+            let user = appdata.join("SoupIME\\rime");
+            Self::new(user.clone(), user)
         } else {
             let data = std::env::var_os("XDG_DATA_HOME")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| home.join(".local/share"));
-            Self::new("/usr/share/rime-data", data.join("soup-ime/rime"))
+            let user = data.join("soup-ime/rime");
+            Self::new(user.clone(), user)
         }
     }
 
     pub fn from_config(cfg: &crate::config::RimePaths) -> Self {
         let mut o = Self::platform_default();
-        if let Some(p) = &cfg.shared_data_dir {
-            o.shared_data_dir = p.clone();
-        }
         if let Some(p) = &cfg.user_data_dir {
             o.user_data_dir = p.clone();
+            o.shared_data_dir = p.clone();
+        }
+        if let Some(p) = &cfg.shared_data_dir {
+            o.shared_data_dir = p.clone();
         }
         if let Some(p) = &cfg.log_dir {
             o.log_dir = Some(p.clone());
@@ -270,7 +283,28 @@ impl RimeOptions {
 pub fn install_shared_config(src: &Path, user_dir: &Path) -> std::io::Result<usize> {
     let mut written = install_yaml_dir(src, user_dir)?;
     if let Ok(rd) = std::fs::read_dir(src.join("data")) {
-        let mut dirs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        let mut dirs: Vec<PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect();
+        dirs.sort();
+        for d in dirs {
+            written += install_yaml_dir(&d, user_dir)?;
+        }
+    }
+    Ok(written)
+}
+
+/// 仓库布局版本：`root/rime/*.yaml` 加 `root/data/*/*.yaml`。规则同 [`install_shared_config`]。
+pub fn install_repo_config(root: &Path, user_dir: &Path) -> std::io::Result<usize> {
+    let mut written = install_yaml_dir(&root.join("rime"), user_dir)?;
+    if let Ok(rd) = std::fs::read_dir(root.join("data")) {
+        let mut dirs: Vec<PathBuf> = rd
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.is_dir())
+            .collect();
         dirs.sort();
         for d in dirs {
             written += install_yaml_dir(&d, user_dir)?;
@@ -285,7 +319,9 @@ pub fn install_yaml_dir(dir: &Path, user_dir: &Path) -> std::io::Result<usize> {
     let mut written = 0;
     for e in std::fs::read_dir(dir)?.flatten() {
         let p = e.path();
-        let Some(name) = p.file_name().and_then(|n| n.to_str()) else { continue };
+        let Some(name) = p.file_name().and_then(|n| n.to_str()) else {
+            continue;
+        };
         if !name.ends_with(".yaml") {
             continue;
         }
@@ -342,14 +378,20 @@ static RUNTIME: OnceLock<Result<Arc<RimeRuntime>, String>> = OnceLock::new();
 
 macro_rules! api_fn {
     ($api:expr, $name:ident) => {
-        (*$api).$name.ok_or(RimeError::MissingFunction(stringify!($name)))?
+        (*$api)
+            .$name
+            .ok_or(RimeError::MissingFunction(stringify!($name)))?
     };
 }
 
 impl RimeRuntime {
     /// 初始化（每进程一次）。再次调用时若选项相同则返回同一个实例。
     pub fn init(options: RimeOptions) -> Result<Arc<RimeRuntime>, RimeError> {
-        let res = RUNTIME.get_or_init(|| Self::init_inner(options.clone()).map(Arc::new).map_err(|e| e.to_string()));
+        let res = RUNTIME.get_or_init(|| {
+            Self::init_inner(options.clone())
+                .map(Arc::new)
+                .map_err(|e| e.to_string())
+        });
         match res {
             Ok(rt) if rt.options == options => Ok(rt.clone()),
             Ok(_) => Err(RimeError::AlreadyInitialized),
@@ -388,14 +430,16 @@ impl RimeRuntime {
         let lib = Self::load_library(options.library.as_deref())?;
         // SAFETY: rime_get_api 的签名为 `RimeApi* rime_get_api(void)`。
         let api = unsafe {
-            let get: libloading::Symbol<unsafe extern "C" fn() -> *mut RimeApi> =
-                lib.get(b"rime_get_api\0").map_err(|e| RimeError::Load(e.to_string()))?;
+            let get: libloading::Symbol<unsafe extern "C" fn() -> *mut RimeApi> = lib
+                .get(b"rime_get_api\0")
+                .map_err(|e| RimeError::Load(e.to_string()))?;
             get()
         };
         if api.is_null() {
             return Err(RimeError::Load("rime_get_api returned null".into()));
         }
-        std::fs::create_dir_all(&options.user_data_dir).map_err(|e| RimeError::Load(e.to_string()))?;
+        std::fs::create_dir_all(&options.user_data_dir)
+            .map_err(|e| RimeError::Load(e.to_string()))?;
         if let Some(d) = &options.log_dir {
             std::fs::create_dir_all(d).map_err(|e| RimeError::Load(e.to_string()))?;
         }
@@ -432,7 +476,12 @@ impl RimeRuntime {
                 join();
             }
         }
-        Ok(RimeRuntime { _lib: lib, api, options, lock: Mutex::new(()) })
+        Ok(RimeRuntime {
+            _lib: lib,
+            api,
+            options,
+            lock: Mutex::new(()),
+        })
     }
 
     pub fn schemas(&self) -> Vec<(String, String)> {
@@ -440,14 +489,22 @@ impl RimeRuntime {
         let mut out = Vec::new();
         // SAFETY: 标准 get/free 配对。
         unsafe {
-            let (Some(get), Some(free)) = ((*self.api).get_schema_list, (*self.api).free_schema_list) else {
+            let (Some(get), Some(free)) =
+                ((*self.api).get_schema_list, (*self.api).free_schema_list)
+            else {
                 return out;
             };
-            let mut list = RimeSchemaList { size: 0, list: std::ptr::null_mut() };
+            let mut list = RimeSchemaList {
+                size: 0,
+                list: std::ptr::null_mut(),
+            };
             if get(&mut list) != 0 {
                 for i in 0..list.size {
                     let item = &*list.list.add(i);
-                    out.push((cstr(item.schema_id).unwrap_or_default(), cstr(item.name).unwrap_or_default()));
+                    out.push((
+                        cstr(item.schema_id).unwrap_or_default(),
+                        cstr(item.name).unwrap_or_default(),
+                    ));
                 }
                 free(&mut list);
             }
@@ -498,13 +555,21 @@ impl RimeEngine {
         let o = CString::new(option).unwrap();
         let _g = self.rt.lock.lock().unwrap();
         // SAFETY: 同上。
-        unsafe { (*self.rt.api).get_option.map(|f| f(self.session, o.as_ptr()) != 0).unwrap_or(false) }
+        unsafe {
+            (*self.rt.api)
+                .get_option
+                .map(|f| f(self.session, o.as_ptr()) != 0)
+                .unwrap_or(false)
+        }
     }
 
     /// 在已持有锁的情况下读取 commit/context/status。
     unsafe fn read_state(&self, handled: bool) -> Snapshot {
         let api = &*self.rt.api;
-        let mut snap = Snapshot { handled, ..Default::default() };
+        let mut snap = Snapshot {
+            handled,
+            ..Default::default()
+        };
 
         if let (Some(get), Some(free)) = (api.get_commit, api.free_commit) {
             let mut commit: RimeCommit = rime_struct();
@@ -537,7 +602,9 @@ impl RimeEngine {
                     is_last_page: m.is_last_page != 0,
                     ..Default::default()
                 };
-                let select_keys: Vec<char> = cstr(m.select_keys).map(|s| s.chars().collect()).unwrap_or_default();
+                let select_keys: Vec<char> = cstr(m.select_keys)
+                    .map(|s| s.chars().collect())
+                    .unwrap_or_default();
                 for i in 0..n {
                     let c = &*m.candidates.add(i);
                     menu.candidates.push(Candidate {
@@ -549,7 +616,8 @@ impl RimeEngine {
                     } else {
                         select_keys.get(i).map(|k| k.to_string())
                     };
-                    menu.labels.push(label.unwrap_or_else(|| ((i + 1) % 10).to_string()));
+                    menu.labels
+                        .push(label.unwrap_or_else(|| ((i + 1) % 10).to_string()));
                 }
                 snap.menu = menu;
                 free(&mut ctx);
@@ -604,7 +672,12 @@ impl Engine for RimeEngine {
         let id = CString::new(schema_id).unwrap();
         let _g = self.rt.lock.lock().unwrap();
         // SAFETY: session 有效。
-        unsafe { (*self.rt.api).select_schema.map(|f| f(self.session, id.as_ptr()) != 0).unwrap_or(false) }
+        unsafe {
+            (*self.rt.api)
+                .select_schema
+                .map(|f| f(self.session, id.as_ptr()) != 0)
+                .unwrap_or(false)
+        }
     }
 
     fn schemas(&self) -> Vec<(String, String)> {
@@ -648,17 +721,32 @@ mod tests {
 
         // 首次：受管文件 + 缺失的桩文件被写入，已存在的个人补丁不动
         assert_eq!(install_shared_config(&src, &user).unwrap(), 3);
-        assert_eq!(std::fs::read_to_string(user.join("default.custom.yaml")).unwrap(), "MY EDITS");
-        assert_eq!(std::fs::read_to_string(user.join("other.custom.yaml")).unwrap(), "stub");
-        assert_eq!(std::fs::read_to_string(user.join("dict.yaml")).unwrap(), "dict v1");
+        assert_eq!(
+            std::fs::read_to_string(user.join("default.custom.yaml")).unwrap(),
+            "MY EDITS"
+        );
+        assert_eq!(
+            std::fs::read_to_string(user.join("other.custom.yaml")).unwrap(),
+            "stub"
+        );
+        assert_eq!(
+            std::fs::read_to_string(user.join("dict.yaml")).unwrap(),
+            "dict v1"
+        );
 
         // 用户改了桩文件、上游受管文件更新：只有受管文件被覆盖
         std::fs::write(user.join("other.custom.yaml"), "edited").unwrap();
         std::fs::write(src.join("other.custom.yaml"), "stub v2").unwrap();
         std::fs::write(src.join("soup_a.yaml"), "managed v2").unwrap();
         assert_eq!(install_shared_config(&src, &user).unwrap(), 1);
-        assert_eq!(std::fs::read_to_string(user.join("other.custom.yaml")).unwrap(), "edited");
-        assert_eq!(std::fs::read_to_string(user.join("soup_a.yaml")).unwrap(), "managed v2");
+        assert_eq!(
+            std::fs::read_to_string(user.join("other.custom.yaml")).unwrap(),
+            "edited"
+        );
+        assert_eq!(
+            std::fs::read_to_string(user.join("soup_a.yaml")).unwrap(),
+            "managed v2"
+        );
         // 再跑一次：无变化
         assert_eq!(install_shared_config(&src, &user).unwrap(), 0);
         let _ = std::fs::remove_dir_all(&base);

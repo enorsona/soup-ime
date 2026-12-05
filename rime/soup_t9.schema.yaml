@@ -1,0 +1,68 @@
+# soup-ime 九宫格输入方案（原创，MIT）。数字 2-9 对应字母，词典与全拼共用（data/pinyin/soup_pinyin.dict.yaml）。
+# 主要给触屏/iOS 键盘用；桌面上 Ctrl+Shift+T 进入、Ctrl+Shift+Space 回到全拼，方便调试。
+# 当前数字串对应哪些拼音音节（给“拼音选择栏”用），见 ime-core 的 t9 模块与 `soup-cli --t9`。
+# encoding: utf-8
+
+schema:
+  schema_id: soup_t9
+  name: 九宫格
+  version: "0.1"
+  author:
+    - soup-ime contributors
+  description: |
+    2=abc 3=def 4=ghi 5=jkl 6=mno 7=pqrs 8=tuv 9=wxyz；1 = 音节分隔符。
+    数字键用来输入，所以选词改用字母键 a s d f g h j（候选标签上会显示），空格选第一个，PageUp/PageDown 或 - = 翻页。
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [ 中文, English ]
+
+engine:
+  processors:
+    - ascii_composer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - punct_translator
+    - script_translator
+  filters:
+    - uniquifier
+
+menu:
+  alternative_select_keys: "asdfghj"
+
+speller:
+  alphabet: "23456789"
+  delimiter: " 1'"
+  algebra:
+    # 把词典里的每个音节（含 ü 的 v）转成数字：abc→2 def→3 ghi→4 jkl→5 mno→6 pqrs→7 tuv→8 wxyz→9
+    - xlit/abcdefghijklmnopqrstuvwxyz/22233344455566677778889999/
+
+translator:
+  dictionary: soup_pinyin     # 与全拼共用同一份词典（table）
+  prism: soup_t9              # 但数字拼写有自己的 prism；不写的话会覆盖全拼的 prism
+  user_dict: soup_t9
+  enable_user_dict: true
+  enable_sentence: true
+  enable_completion: true
+  spelling_hints: 0
+
+punctuator:
+  half_shape:
+    __include: soup_punctuation:/half_shape
+
+key_binder:
+  bindings:
+    - { when: always, accept: "Control+Shift+space", select: soup_pinyin }
+    - { when: has_menu, accept: minus, send: Page_Up }
+    - { when: has_menu, accept: equal, send: Page_Down }

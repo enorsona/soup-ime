@@ -16,7 +16,11 @@ pub enum Stage {
 }
 
 impl Stage {
-    pub const ALL: [Stage; 3] = [Stage::Engine, Stage::PreeditSent, Stage::CandidatesPresented];
+    pub const ALL: [Stage; 3] = [
+        Stage::Engine,
+        Stage::PreeditSent,
+        Stage::CandidatesPresented,
+    ];
     pub fn name(self) -> &'static str {
         match self {
             Stage::Engine => "key→engine",
@@ -34,7 +38,10 @@ pub struct KeyTrace {
 
 impl KeyTrace {
     pub fn begin() -> Self {
-        Self { start: Instant::now(), marks: [None; 3] }
+        Self {
+            start: Instant::now(),
+            marks: [None; 3],
+        }
     }
 
     pub fn mark(&mut self, stage: Stage) {
@@ -63,7 +70,10 @@ pub struct LatencyRecorder {
 
 impl LatencyRecorder {
     pub fn new(cap: usize) -> Self {
-        Self { cap: cap.max(1), traces: VecDeque::with_capacity(cap.min(4096)) }
+        Self {
+            cap: cap.max(1),
+            traces: VecDeque::with_capacity(cap.min(4096)),
+        }
     }
 
     pub fn record(&mut self, trace: KeyTrace) {
@@ -84,7 +94,12 @@ impl LatencyRecorder {
         }
         v.sort_unstable();
         let pick = |q: f64| v[((v.len() - 1) as f64 * q).round() as usize];
-        Some(StageStats { count: v.len(), p50: pick(0.5), p95: pick(0.95), max: *v.last().unwrap() })
+        Some(StageStats {
+            count: v.len(),
+            p50: pick(0.5),
+            p95: pick(0.95),
+            max: *v.last().unwrap(),
+        })
     }
 
     pub fn report(&self) -> String {

@@ -12,9 +12,12 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/rime"
 cp "$HERE/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT"/rime/*.yaml "$APP/Contents/Resources/rime/"
-# 日文词典数据（受管文件，放在 rime/data/<name>/，启动时同步到用户目录）
-mkdir -p "$APP/Contents/Resources/rime/data/japanese"
-cp "$ROOT"/data/japanese/*.yaml "$ROOT"/data/japanese/LICENSE* "$ROOT"/data/japanese/NOTICE.md "$APP/Contents/Resources/rime/data/japanese/"
+# 词典数据（受管文件，放在 rime/data/<name>/，启动时同步到用户目录）；许可证文件一起带上
+for d in "$ROOT"/data/*/; do
+  name="$(basename "$d")"
+  mkdir -p "$APP/Contents/Resources/rime/data/$name"
+  cp "$d"*.yaml "$d"LICENSE* "$d"NOTICE.md "$APP/Contents/Resources/rime/data/$name/"
+done
 cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY.md" "$APP/Contents/Resources/"
 
 ICON_CACHE="$HERE/build/soup.tiff"

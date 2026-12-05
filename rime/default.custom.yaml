@@ -1,6 +1,6 @@
 # 这是你的个人补丁文件：soup-ime 只在它不存在时创建，之后永远不会覆盖。
-# 下面一行引入 soup-ime 的默认设置（受管文件 soup_default.yaml）；想改什么就在它后面追加，
-# 例如：  menu/page_size: 9
-patch:
-  __include: soup_default:/patch
-  # menu/page_size: 9
+# 它补丁的对象是 soup-ime 受管的 default.yaml；想改什么就在 patch: 下面追加，例如：
+#
+# patch:
+#   menu/page_size: 9
+patch: {}

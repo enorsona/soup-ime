@@ -9,10 +9,14 @@ pub mod key;
 pub mod latency;
 pub mod rime;
 pub mod state;
+pub mod t9;
 
 pub use config::{Config, Rgba, Theme};
 pub use engine::{Candidate, Engine, EngineStatus, Menu, MockEngine, Preedit, Snapshot};
 pub use key::{keysym, KeyEvent, Modifiers};
 pub use latency::{KeyTrace, LatencyRecorder, Stage};
-pub use rime::{install_shared_config, install_yaml_dir, RimeEngine, RimeError, RimeOptions, RimeRuntime};
+pub use rime::{
+    install_repo_config, install_shared_config, install_yaml_dir, RimeEngine, RimeError,
+    RimeOptions, RimeRuntime,
+};
 pub use state::{ImeState, Update};

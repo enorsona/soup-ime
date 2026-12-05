@@ -1,0 +1,35 @@
+# soup-ime 自己的 default.yaml（原创，MIT；受管文件，每次启动会被覆盖——不要手工编辑）。
+# 不依赖 rime-prelude / Squirrel / luna_pinyin 的任何数据。
+# 个人改动请写进用户目录的 default.custom.yaml（Rime 的补丁文件），soup-ime 从不覆盖它。
+#
+# 原则：系统里只有一个输入源（soup-ime），拼音 / 日文 / 英文的切换全部交给 Rime，快捷键与标点只在这里定义一次。
+config_version: "0.1"
+
+schema_list:
+  - schema: soup_pinyin     # 全拼（默认中文）
+  - schema: soup_japanese   # 日文
+  - schema: soup_t9         # 九宫格（主要给触屏/iOS 用；桌面上 Ctrl+Shift+T 进入）
+
+menu:
+  page_size: 7
+
+# 方案选单（F4 / Ctrl+`）
+switcher:
+  caption: 〔方案选单〕
+  hotkeys:
+    - Control+grave
+    - F4
+  fold_options: true
+  abbreviate_options: true
+  option_list_separator: " / "
+
+# 英文 = Rime 的 ascii 模式：单击 Shift 切换中英，不经过系统切换输入法
+ascii_composer:
+  good_old_caps_lock: true
+  switch_key:
+    Shift_L: commit_code
+    Shift_R: commit_code
+    Control_L: noop
+    Control_R: noop
+    Caps_Lock: clear
+    Eisu_toggle: clear

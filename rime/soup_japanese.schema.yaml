@@ -17,15 +17,12 @@ switches:
   - name: ascii_mode
     reset: 0
     states: [ 日本語, English ]
-  - name: full_shape
-    states: [ 半角, 全角 ]
   - name: ascii_punct
     states: [ 。、, ．， ]
 
 engine:
   processors:
     - ascii_composer
-    - recognizer
     - key_binder
     - speller
     - punctuator
@@ -74,7 +71,6 @@ translator:
   spelling_hints: 0
 
 punctuator:
-  import_preset: default
   half_shape:
     __include: soup_punctuation:/half_shape_ja
 
@@ -82,8 +78,5 @@ punctuator:
 # 翻页用 PageUp/PageDown（selector 自带）或 =。
 key_binder:
   bindings:
-    - { when: always, accept: "Control+Shift+space", select: .next }
+    - { when: always, accept: "Control+Shift+space", select: soup_pinyin }
     - { when: has_menu, accept: equal, send: Page_Down }
-
-recognizer:
-  import_preset: default

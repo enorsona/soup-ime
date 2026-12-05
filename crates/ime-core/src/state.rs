@@ -28,7 +28,11 @@ pub struct ImeState<E: Engine> {
 
 impl<E: Engine> ImeState<E> {
     pub fn new(engine: E) -> Self {
-        Self { engine, last: Snapshot::default(), latency: LatencyRecorder::new(4096) }
+        Self {
+            engine,
+            last: Snapshot::default(),
+            latency: LatencyRecorder::new(4096),
+        }
     }
 
     pub fn engine(&self) -> &E {

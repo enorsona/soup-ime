@@ -121,7 +121,10 @@ impl Config {
     }
 
     pub fn load_default() -> Self {
-        Self::default_path().filter(|p| p.exists()).and_then(|p| Self::load(&p).ok()).unwrap_or_default()
+        Self::default_path()
+            .filter(|p| p.exists())
+            .and_then(|p| Self::load(&p).ok())
+            .unwrap_or_default()
     }
 }
 
@@ -135,7 +138,7 @@ mod tests {
             r##"
             latency_report_every = 100
             [rime]
-            schema = "luna_pinyin_simp"
+            schema = "soup_pinyin"
             [theme]
             font_size = 20.0
             highlight_background = "#ff000080"
@@ -143,7 +146,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(c.latency_report_every, 100);
-        assert_eq!(c.rime.schema.as_deref(), Some("luna_pinyin_simp"));
+        assert_eq!(c.rime.schema.as_deref(), Some("soup_pinyin"));
         assert_eq!(c.theme.font_size, 20.0);
         assert_eq!(c.theme.highlight_background, Rgba(0xff, 0, 0, 0x80));
         assert_eq!(c.theme.padding, Theme::default().padding);

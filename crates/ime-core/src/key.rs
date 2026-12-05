@@ -60,7 +60,10 @@ pub struct KeyEvent {
 
 impl KeyEvent {
     pub fn press(keysym: u32) -> Self {
-        Self { keysym, modifiers: Modifiers::NONE }
+        Self {
+            keysym,
+            modifiers: Modifiers::NONE,
+        }
     }
 
     pub fn with(keysym: u32, modifiers: Modifiers) -> Self {
@@ -68,7 +71,10 @@ impl KeyEvent {
     }
 
     pub fn release(keysym: u32) -> Self {
-        Self { keysym, modifiers: Modifiers::RELEASE }
+        Self {
+            keysym,
+            modifiers: Modifiers::RELEASE,
+        }
     }
 
     pub fn is_release(&self) -> bool {

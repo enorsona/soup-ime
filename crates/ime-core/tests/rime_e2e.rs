@@ -1,60 +1,67 @@
-//! 端到端：真的加载 librime，用项目内的临时用户目录部署 `rime/` 下的共享配置，
+//! 端到端：真的加载 librime，用项目内的临时用户目录部署 `rime/` 和 `data/*/` 下的配置，
 //! 输入拼音、取候选、上屏；日文方案切换与变换。找不到 librime 或共享数据时跳过（打印原因），不算失败。
 //!
-//! 可用环境变量覆盖：SOUP_RIME_LIB（librime 路径）、SOUP_RIME_SHARED（共享数据目录）。
-//! 日文词典 data/japanese/soup_japanese.dict.yaml 已提交在仓库里（由 scripts/gen-japanese-dict.sh 生成）。
+//! 可用环境变量覆盖：SOUP_RIME_LIB（librime 路径）。
+//! 词典 data/{pinyin,japanese}/*.dict.yaml 已提交在仓库里（由 scripts/gen-*-dict.sh 生成）。
 
-use ime_core::{install_shared_config, install_yaml_dir, keysym, Engine, ImeState, KeyEvent, Modifiers, RimeEngine, RimeOptions, RimeRuntime};
+use ime_core::{
+    install_repo_config, keysym, t9, Engine, ImeState, KeyEvent, Modifiers, RimeEngine,
+    RimeOptions, RimeRuntime,
+};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
-fn shared_dir() -> Option<PathBuf> {
-    let candidates = [
-        std::env::var_os("SOUP_RIME_SHARED").map(PathBuf::from),
-        Some("/Library/Input Methods/Squirrel.app/Contents/SharedSupport".into()),
-        Some("/usr/share/rime-data".into()),
-    ];
-    candidates.into_iter().flatten().find(|p| p.join("luna_pinyin.schema.yaml").exists())
+fn repo_root() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-fn rime_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rime")
-}
-
-fn data_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/japanese")
+fn pinyin_available() -> bool {
+    repo_root()
+        .join("data/pinyin/soup_pinyin.dict.yaml")
+        .exists()
 }
 
 fn japanese_available() -> bool {
-    data_dir().join("soup_japanese.dict.yaml").exists()
+    repo_root()
+        .join("data/japanese/soup_japanese.dict.yaml")
+        .exists()
 }
 
-/// 进程内只初始化一次（librime 全局状态）。用户目录保留编译产物，第二次起不再重新编译日文大词库。
+/// 进程内只初始化一次（librime 全局状态）。soup-ime 自带 default.yaml / 方案 / 词典，共享目录 = 用户目录，
+/// 不依赖鼠须管或 rime-prelude 的数据。用户目录保留编译产物，第二次起不再重新编译大词库。
 fn runtime() -> Option<Arc<RimeRuntime>> {
     static RT: OnceLock<Option<Arc<RimeRuntime>>> = OnceLock::new();
     RT.get_or_init(|| {
-        let Some(shared) = shared_dir() else {
-            eprintln!("SKIP: no Rime shared data (luna_pinyin) found");
+        if !pinyin_available() {
+            eprintln!(
+                "SKIP: data/pinyin/soup_pinyin.dict.yaml missing (run scripts/gen-pinyin-dict.sh)"
+            );
             return None;
-        };
+        }
         let user = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("rime-e2e/user");
-        // 模拟全新安装：个人补丁文件（*.custom.yaml）按规则不会被覆盖，所以先清掉上次测试留下的桩文件
+        // 模拟全新安装：个人补丁文件（*.custom.yaml）按规则不会被覆盖，用户词库会被学习改动，所以先清掉上次测试留下的
         if let Ok(rd) = std::fs::read_dir(&user) {
             for e in rd.flatten() {
                 let n = e.file_name().to_string_lossy().into_owned();
-                if n.ends_with(".custom.yaml") || n.starts_with("japanese.") {
+                // user.yaml 记着上次用的方案（Rime 的行为），清掉才能测默认方案
+                if n.ends_with(".custom.yaml") || n == "user.yaml" {
                     let _ = std::fs::remove_file(e.path());
+                } else if n.ends_with(".userdb") {
+                    let _ = std::fs::remove_dir_all(e.path());
                 }
             }
         }
-        install_shared_config(&rime_dir(), &user).unwrap();
-        install_yaml_dir(&data_dir(), &user).unwrap();
-        let mut opts = RimeOptions::new(shared, &user);
+        install_repo_config(&repo_root(), &user).unwrap();
+        let mut opts = RimeOptions::new(&user, &user);
         opts.log_dir = Some(user.join("../log"));
         let t = std::time::Instant::now();
         match RimeRuntime::init(opts) {
             Ok(rt) => {
-                eprintln!("rime deployed in {:.0}ms; schemas: {:?}", t.elapsed().as_secs_f64() * 1e3, rt.schemas());
+                eprintln!(
+                    "rime deployed in {:.0}ms; schemas: {:?}",
+                    t.elapsed().as_secs_f64() * 1e3,
+                    rt.schemas()
+                );
                 Some(rt)
             }
             Err(e) => {
@@ -66,6 +73,12 @@ fn runtime() -> Option<Arc<RimeRuntime>> {
     .clone()
 }
 
+/// librime 是进程全局状态，测试之间串行执行。
+fn serial() -> std::sync::MutexGuard<'static, ()> {
+    static L: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    L.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 fn typ<E: Engine>(ime: &mut ImeState<E>, s: &str) {
     for c in s.chars() {
         let (u, t) = ime.on_key(KeyEvent::from_char(c).unwrap());
@@ -75,20 +88,37 @@ fn typ<E: Engine>(ime: &mut ImeState<E>, s: &str) {
 }
 
 fn texts<E: Engine>(ime: &ImeState<E>) -> Vec<String> {
-    ime.current().menu.candidates.iter().map(|c| c.text.clone()).collect()
+    ime.current()
+        .menu
+        .candidates
+        .iter()
+        .map(|c| c.text.clone())
+        .collect()
 }
 
 #[test]
 fn pinyin_end_to_end() {
+    let _g = serial();
     let Some(rt) = runtime() else { return };
-    assert!(rt.schemas().iter().any(|(id, _)| id == "luna_pinyin_simp"), "luna_pinyin_simp not deployed");
+    assert!(
+        rt.schemas().iter().any(|(id, _)| id == "soup_pinyin"),
+        "soup_pinyin not deployed"
+    );
     let mut ime = ImeState::new(RimeEngine::new(rt).unwrap());
-    assert!(ime.engine_mut().select_schema("luna_pinyin_simp"));
+    // 默认中文方案就是 soup_pinyin（default.yaml 的 schema_list 第一项）
+    assert_eq!(
+        ime.engine().status().schema_id,
+        "soup_pinyin",
+        "default schema"
+    );
 
     typ(&mut ime, "nihao");
     let pre = ime.current().preedit.clone().expect("preedit");
     eprintln!("preedit={:?} candidates={:?}", pre.text, texts(&ime));
-    let idx = texts(&ime).iter().position(|c| c == "你好").expect("你好 in candidates");
+    let idx = texts(&ime)
+        .iter()
+        .position(|c| c == "你好")
+        .expect("你好 in candidates");
     assert!(idx < 9);
     let (u, _) = ime.on_key(KeyEvent::press(b'1' as u32 + idx as u32));
     assert_eq!(u.commit.as_deref(), Some("你好"));
@@ -104,7 +134,10 @@ fn pinyin_end_to_end() {
     typ(&mut ime, "shi");
     let page0 = texts(&ime);
     let (u, _) = ime.on_key(KeyEvent::from_char('=').unwrap());
-    assert!(u.handled && u.snapshot.menu.page_no == 1 && texts(&ime) != page0, "page down");
+    assert!(
+        u.handled && u.snapshot.menu.page_no == 1 && texts(&ime) != page0,
+        "page down"
+    );
     ime.on_key(KeyEvent::from_char('-').unwrap());
     assert_eq!(texts(&ime), page0, "page up");
     // Esc 清空
@@ -113,29 +146,45 @@ fn pinyin_end_to_end() {
 
     // 统一标点（rime/soup_punctuation.yaml）：'[' 直接上屏「，而不是弹出符号菜单
     let (u, _) = ime.on_key(KeyEvent::from_char('[').unwrap());
-    assert_eq!(u.commit.as_deref(), Some("「"), "shared punctuation not applied");
+    assert_eq!(
+        u.commit.as_deref(),
+        Some("「"),
+        "shared punctuation not applied"
+    );
 
     // Shift 单击切换中/英（ascii_composer，来自共享配置）
     let before = ime.engine().status().ascii_mode;
     ime.on_key(KeyEvent::press(keysym::SHIFT_L));
-    ime.on_key(KeyEvent::with(keysym::SHIFT_L, Modifiers::SHIFT | Modifiers::RELEASE));
-    assert_ne!(ime.engine().status().ascii_mode, before, "Shift should toggle ascii mode");
+    ime.on_key(KeyEvent::with(
+        keysym::SHIFT_L,
+        Modifiers::SHIFT | Modifiers::RELEASE,
+    ));
+    assert_ne!(
+        ime.engine().status().ascii_mode,
+        before,
+        "Shift should toggle ascii mode"
+    );
 
     eprintln!("{}", ime.latency.report());
 }
 
 #[test]
 fn japanese_end_to_end() {
+    let _g = serial();
     if !japanese_available() {
         eprintln!("SKIP: data/japanese/soup_japanese.dict.yaml missing (run scripts/gen-japanese-dict.sh)");
         return;
     }
     let Some(rt) = runtime() else { return };
-    assert!(rt.schemas().iter().any(|(id, _)| id == "soup_japanese"), "soup_japanese not deployed: {:?}", rt.schemas());
+    assert!(
+        rt.schemas().iter().any(|(id, _)| id == "soup_japanese"),
+        "soup_japanese not deployed: {:?}",
+        rt.schemas()
+    );
     let mut ime = ImeState::new(RimeEngine::new(rt).unwrap());
-    assert!(ime.engine_mut().select_schema("luna_pinyin_simp"));
+    assert_eq!(ime.engine().status().schema_id, "soup_pinyin");
 
-    // Ctrl+Shift+Space：中 → 日（共享 key_binder）
+    // Ctrl+Shift+Space：中 → 日（key_binder select）
     let cycle = KeyEvent::with(keysym::SPACE, Modifiers::CONTROL | Modifiers::SHIFT);
     ime.on_key(cycle);
     assert_eq!(ime.engine().status().schema_id, "soup_japanese");
@@ -143,7 +192,10 @@ fn japanese_end_to_end() {
     typ(&mut ime, "nihongo");
     let c = texts(&ime);
     eprintln!("nihongo → {c:?}");
-    let idx = c.iter().position(|t| t == "日本語").expect("日本語 in candidates");
+    let idx = c
+        .iter()
+        .position(|t| t == "日本語")
+        .expect("日本語 in candidates");
     let (u, _) = ime.on_key(KeyEvent::press(b'1' as u32 + idx as u32));
     assert_eq!(u.commit.as_deref(), Some("日本語"));
 
@@ -181,6 +233,158 @@ fn japanese_end_to_end() {
 
     // 再按一次回到中文
     ime.on_key(cycle);
-    assert_eq!(ime.engine().status().schema_id, "luna_pinyin_simp");
+    assert_eq!(ime.engine().status().schema_id, "soup_pinyin");
     eprintln!("{}", ime.latency.report());
+}
+
+#[test]
+fn pinyin_quality_and_polyphones() {
+    let _g = serial();
+    let Some(rt) = runtime() else { return };
+    let mut ime = ImeState::new(RimeEngine::new(rt).unwrap());
+    for (input, want) in [
+        ("yinhang", "银行"),
+        ("chongqing", "重庆"),
+        ("zhongguo", "中国"),
+        ("nvren", "女人"),
+        ("lvse", "绿色"),
+        ("nihaoshijie", "你好世界"),
+        ("wozaixuexishurufa", "我在学习输入法"),
+        ("nh", "女孩"),
+    ] {
+        typ(&mut ime, input);
+        let c = texts(&ime);
+        assert!(
+            c.iter().take(5).any(|t| t == want),
+            "{input} → {c:?} lacks {want} in top 5"
+        );
+        ime.on_key(KeyEvent::press(keysym::ESCAPE));
+    }
+    // 输出是简体，不含繁体
+    typ(&mut ime, "guojia");
+    assert!(texts(&ime).iter().all(|t| t != "國家"));
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+}
+
+#[test]
+fn pinyin_user_dict_learning() {
+    let _g = serial();
+    let Some(rt) = runtime() else { return };
+    let mut ime = ImeState::new(RimeEngine::new(rt).unwrap());
+    // 反复选第 3 个候选，用户词频学习后它应该升到更靠前
+    typ(&mut ime, "xiang");
+    let c0 = texts(&ime);
+    let pick = c0[2].clone();
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+    for _ in 0..4 {
+        typ(&mut ime, "xiang");
+        let c = texts(&ime);
+        let i = c
+            .iter()
+            .position(|t| *t == pick)
+            .expect("picked candidate present");
+        let (u, _) = ime.on_key(KeyEvent::press(b'1' as u32 + i as u32));
+        assert_eq!(u.commit.as_deref(), Some(pick.as_str()));
+    }
+    typ(&mut ime, "xiang");
+    let c1 = texts(&ime);
+    eprintln!("xiang before {c0:?}\n       after  {c1:?}");
+    let before = c0.iter().position(|t| *t == pick).unwrap();
+    let after = c1.iter().position(|t| *t == pick).unwrap();
+    assert!(
+        after < before,
+        "{pick} should move up after being chosen 4 times ({before} → {after})"
+    );
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+}
+
+#[test]
+fn zh_en_shift_and_ja_toggle() {
+    let _g = serial();
+    let Some(rt) = runtime() else { return };
+    let mut ime = ImeState::new(RimeEngine::new(rt).unwrap());
+    let shift_tap = |ime: &mut ImeState<RimeEngine>| {
+        ime.on_key(KeyEvent::press(keysym::SHIFT_L));
+        ime.on_key(KeyEvent::with(
+            keysym::SHIFT_L,
+            Modifiers::SHIFT | Modifiers::RELEASE,
+        ));
+    };
+    assert!(!ime.engine().status().ascii_mode);
+    shift_tap(&mut ime);
+    assert!(ime.engine().status().ascii_mode, "Shift → English");
+    let (u, _) = ime.on_key(KeyEvent::from_char('a').unwrap());
+    assert!(
+        !u.handled && u.snapshot.preedit.is_none(),
+        "English mode passes keys through"
+    );
+    shift_tap(&mut ime);
+    assert!(!ime.engine().status().ascii_mode, "Shift → Chinese");
+    typ(&mut ime, "ni");
+    assert!(!texts(&ime).is_empty());
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+
+    // 中 ↔ 日（日文词典可能没有生成）
+    if japanese_available() {
+        let cycle = KeyEvent::with(keysym::SPACE, Modifiers::CONTROL | Modifiers::SHIFT);
+        ime.on_key(cycle);
+        assert_eq!(ime.engine().status().schema_id, "soup_japanese");
+        shift_tap(&mut ime);
+        assert!(
+            ime.engine().status().ascii_mode,
+            "Shift → English in Japanese schema"
+        );
+        shift_tap(&mut ime);
+        ime.on_key(cycle);
+        assert_eq!(ime.engine().status().schema_id, "soup_pinyin");
+    }
+}
+
+#[test]
+fn t9_end_to_end() {
+    let _g = serial();
+    let Some(rt) = runtime() else { return };
+    assert!(
+        rt.schemas().iter().any(|(id, _)| id == "soup_t9"),
+        "soup_t9 not deployed"
+    );
+    let mut ime = ImeState::new(RimeEngine::new(rt).unwrap());
+    // Ctrl+Shift+T 进入九宫格，Ctrl+Shift+Space 回全拼
+    ime.on_key(KeyEvent::with(
+        b't' as u32,
+        Modifiers::CONTROL | Modifiers::SHIFT,
+    ));
+    assert_eq!(ime.engine().status().schema_id, "soup_t9");
+
+    for (pinyin, want) in [
+        ("nihao", "你好"),
+        ("zhongguo", "中国"),
+        ("shijie", "世界"),
+        ("xiexie", "谢谢"),
+    ] {
+        let digits = t9::to_digits(pinyin).unwrap();
+        typ(&mut ime, &digits);
+        let c = texts(&ime);
+        eprintln!("{digits} → {c:?}");
+        assert!(
+            c.iter().take(5).any(|t| t == want),
+            "{digits} ({pinyin}) → {c:?} lacks {want}"
+        );
+        ime.on_key(KeyEvent::press(keysym::ESCAPE));
+    }
+    // 选词键是字母 a：选第一个候选
+    typ(&mut ime, "64426");
+    let first = texts(&ime)[0].clone();
+    let (u, _) = ime.on_key(KeyEvent::from_char('a').unwrap());
+    assert_eq!(
+        u.commit.as_deref(),
+        Some(first.as_str()),
+        "letter 'a' selects the first candidate in T9"
+    );
+
+    ime.on_key(KeyEvent::with(
+        keysym::SPACE,
+        Modifiers::CONTROL | Modifiers::SHIFT,
+    ));
+    assert_eq!(ime.engine().status().schema_id, "soup_pinyin");
 }

@@ -10,7 +10,10 @@ pub struct Candidate {
 
 impl Candidate {
     pub fn new(text: impl Into<String>) -> Self {
-        Self { text: text.into(), comment: None }
+        Self {
+            text: text.into(),
+            comment: None,
+        }
     }
 }
 
@@ -38,7 +41,10 @@ impl Menu {
     }
 
     pub fn label(&self, i: usize) -> String {
-        self.labels.get(i).cloned().unwrap_or_else(|| ((i + 1) % 10).to_string())
+        self.labels
+            .get(i)
+            .cloned()
+            .unwrap_or_else(|| ((i + 1) % 10).to_string())
     }
 }
 
@@ -126,7 +132,9 @@ impl MockEngine {
                 sel_end: self.input.len(),
             }),
             menu: Menu {
-                labels: (1..=candidates.len()).map(|i| (i % 10).to_string()).collect(),
+                labels: (1..=candidates.len())
+                    .map(|i| (i % 10).to_string())
+                    .collect(),
                 candidates,
                 highlighted: 0,
                 page_no: 0,
