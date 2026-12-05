@@ -7,16 +7,34 @@ use std::time::Instant;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let out = args.iter().find(|a| a.ends_with(".png")).cloned().unwrap_or_else(|| "target/candidates.png".into());
-    let scale: f32 = args.iter().position(|a| a == "--scale").and_then(|i| args.get(i + 1)).and_then(|s| s.parse().ok()).unwrap_or(2.0);
-    let theme = Theme { horizontal: !args.iter().any(|a| a == "--vertical"), ..Theme::default() };
+    let out = args
+        .iter()
+        .find(|a| a.ends_with(".png"))
+        .cloned()
+        .unwrap_or_else(|| "target/candidates.png".into());
+    let scale: f32 = args
+        .iter()
+        .position(|a| a == "--scale")
+        .and_then(|i| args.get(i + 1))
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(2.0);
+    let theme = Theme {
+        horizontal: !args.iter().any(|a| a == "--vertical"),
+        ..Theme::default()
+    };
 
     let menu = Menu {
         candidates: vec![
             Candidate::new("你好"),
             Candidate::new("拟好"),
-            Candidate { text: "日本語".into(), comment: Some("にほんご".into()) },
-            Candidate { text: "hello".into(), comment: Some("en".into()) },
+            Candidate {
+                text: "日本語".into(),
+                comment: Some("にほんご".into()),
+            },
+            Candidate {
+                text: "hello".into(),
+                comment: Some("en".into()),
+            },
             Candidate::new("尼"),
         ],
         highlighted: 0,

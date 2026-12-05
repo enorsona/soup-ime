@@ -805,7 +805,12 @@ mod tests {
     fn library_candidates_never_point_at_squirrel_or_homebrew() {
         for c in default_library_candidates() {
             let s = c.to_string_lossy();
-            assert!(!s.contains("Squirrel") && !s.contains("/opt/homebrew") && !s.contains("/usr/local/lib"), "{s}");
+            assert!(
+                !s.contains("Squirrel")
+                    && !s.contains("/opt/homebrew")
+                    && !s.contains("/usr/local/lib"),
+                "{s}"
+            );
         }
     }
 

@@ -20,7 +20,11 @@ pub fn keysym(evdev: u32, shift: bool) -> Option<u32> {
         1 => k::ESCAPE,
         2..=11 => {
             let i = (evdev - 2) as usize;
-            if shift { SHIFT_DIGITS[i] as u32 } else { DIGITS[i] as u32 }
+            if shift {
+                SHIFT_DIGITS[i] as u32
+            } else {
+                DIGITS[i] as u32
+            }
         }
         12 => pair(b'-', b'_'),
         13 => pair(b'=', b'+'),

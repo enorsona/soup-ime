@@ -27,21 +27,78 @@ use std::path::PathBuf;
 
 fn base(c: char) -> Option<&'static str> {
     Some(match c {
-        'あ' => "a", 'い' => "i", 'う' => "u", 'え' => "e", 'お' => "o",
-        'か' => "ka", 'き' => "ki", 'く' => "ku", 'け' => "ke", 'こ' => "ko",
-        'さ' => "sa", 'し' => "shi", 'す' => "su", 'せ' => "se", 'そ' => "so",
-        'た' => "ta", 'ち' => "chi", 'つ' => "tsu", 'て' => "te", 'と' => "to",
-        'な' => "na", 'に' => "ni", 'ぬ' => "nu", 'ね' => "ne", 'の' => "no",
-        'は' => "ha", 'ひ' => "hi", 'ふ' => "fu", 'へ' => "he", 'ほ' => "ho",
-        'ま' => "ma", 'み' => "mi", 'む' => "mu", 'め' => "me", 'も' => "mo",
-        'や' => "ya", 'ゆ' => "yu", 'よ' => "yo",
-        'ら' => "ra", 'り' => "ri", 'る' => "ru", 'れ' => "re", 'ろ' => "ro",
-        'わ' => "wa", 'ゐ' => "wi", 'ゑ' => "we", 'を' => "wo",
-        'が' => "ga", 'ぎ' => "gi", 'ぐ' => "gu", 'げ' => "ge", 'ご' => "go",
-        'ざ' => "za", 'じ' => "ji", 'ず' => "zu", 'ぜ' => "ze", 'ぞ' => "zo",
-        'だ' => "da", 'ぢ' => "di", 'づ' => "du", 'で' => "de", 'ど' => "do",
-        'ば' => "ba", 'び' => "bi", 'ぶ' => "bu", 'べ' => "be", 'ぼ' => "bo",
-        'ぱ' => "pa", 'ぴ' => "pi", 'ぷ' => "pu", 'ぺ' => "pe", 'ぽ' => "po",
+        'あ' => "a",
+        'い' => "i",
+        'う' => "u",
+        'え' => "e",
+        'お' => "o",
+        'か' => "ka",
+        'き' => "ki",
+        'く' => "ku",
+        'け' => "ke",
+        'こ' => "ko",
+        'さ' => "sa",
+        'し' => "shi",
+        'す' => "su",
+        'せ' => "se",
+        'そ' => "so",
+        'た' => "ta",
+        'ち' => "chi",
+        'つ' => "tsu",
+        'て' => "te",
+        'と' => "to",
+        'な' => "na",
+        'に' => "ni",
+        'ぬ' => "nu",
+        'ね' => "ne",
+        'の' => "no",
+        'は' => "ha",
+        'ひ' => "hi",
+        'ふ' => "fu",
+        'へ' => "he",
+        'ほ' => "ho",
+        'ま' => "ma",
+        'み' => "mi",
+        'む' => "mu",
+        'め' => "me",
+        'も' => "mo",
+        'や' => "ya",
+        'ゆ' => "yu",
+        'よ' => "yo",
+        'ら' => "ra",
+        'り' => "ri",
+        'る' => "ru",
+        'れ' => "re",
+        'ろ' => "ro",
+        'わ' => "wa",
+        'ゐ' => "wi",
+        'ゑ' => "we",
+        'を' => "wo",
+        'が' => "ga",
+        'ぎ' => "gi",
+        'ぐ' => "gu",
+        'げ' => "ge",
+        'ご' => "go",
+        'ざ' => "za",
+        'じ' => "ji",
+        'ず' => "zu",
+        'ぜ' => "ze",
+        'ぞ' => "zo",
+        'だ' => "da",
+        'ぢ' => "di",
+        'づ' => "du",
+        'で' => "de",
+        'ど' => "do",
+        'ば' => "ba",
+        'び' => "bi",
+        'ぶ' => "bu",
+        'べ' => "be",
+        'ぼ' => "bo",
+        'ぱ' => "pa",
+        'ぴ' => "pi",
+        'ぷ' => "pu",
+        'ぺ' => "pe",
+        'ぽ' => "po",
         'ゔ' => "vu",
         _ => return None,
     })
@@ -49,8 +106,15 @@ fn base(c: char) -> Option<&'static str> {
 
 fn small(c: char) -> Option<&'static str> {
     Some(match c {
-        'ぁ' => "a", 'ぃ' => "i", 'ぅ' => "u", 'ぇ' => "e", 'ぉ' => "o",
-        'ゃ' => "ya", 'ゅ' => "yu", 'ょ' => "yo", 'ゎ' => "wa",
+        'ぁ' => "a",
+        'ぃ' => "i",
+        'ぅ' => "u",
+        'ぇ' => "e",
+        'ぉ' => "o",
+        'ゃ' => "ya",
+        'ゅ' => "yu",
+        'ょ' => "yo",
+        'ゎ' => "wa",
         _ => return None,
     })
 }
@@ -142,15 +206,26 @@ pub fn romanize(reading: &str) -> Option<String> {
                 i += 1;
             }
             'ん' => {
-                let next_vowelish = matches!(cs.get(i + 1), Some('あ' | 'い' | 'う' | 'え' | 'お' | 'や' | 'ゆ' | 'よ' | 'ん'));
+                let next_vowelish = matches!(
+                    cs.get(i + 1),
+                    Some('あ' | 'い' | 'う' | 'え' | 'お' | 'や' | 'ゆ' | 'よ' | 'ん')
+                );
                 out.push_str(if next_vowelish { "n'" } else { "n" });
                 i += 1;
             }
             'っ' => {
-                let next = if i + 1 < cs.len() && !matches!(cs[i + 1], 'っ' | 'ん' | 'ー') { syllable(&cs, i + 1) } else { None };
+                let next = if i + 1 < cs.len() && !matches!(cs[i + 1], 'っ' | 'ん' | 'ー') {
+                    syllable(&cs, i + 1)
+                } else {
+                    None
+                };
                 match next {
                     Some((r, _)) if !r.starts_with(['a', 'i', 'u', 'e', 'o', 'x', 'n']) => {
-                        out.push(if r.starts_with("ch") { 't' } else { r.chars().next().unwrap() });
+                        out.push(if r.starts_with("ch") {
+                            't'
+                        } else {
+                            r.chars().next().unwrap()
+                        });
                     }
                     _ => out.push_str("xtsu"),
                 }
@@ -167,7 +242,15 @@ pub fn romanize(reading: &str) -> Option<String> {
 }
 
 fn to_katakana(s: &str) -> String {
-    s.chars().map(|c| if ('ぁ'..='ゖ').contains(&c) { char::from_u32(c as u32 + 0x60).unwrap() } else { c }).collect()
+    s.chars()
+        .map(|c| {
+            if ('ぁ'..='ゖ').contains(&c) {
+                char::from_u32(c as u32 + 0x60).unwrap()
+            } else {
+                c
+            }
+        })
+        .collect()
 }
 
 fn weight(cost: i64) -> u64 {
@@ -188,7 +271,12 @@ fn main() {
         match a.as_str() {
             "--src" => src = args.next().map(PathBuf::from),
             "--out" => out = args.next().map(PathBuf::from),
-            "--max-cost" => max_cost = args.next().and_then(|s| s.parse().ok()).expect("--max-cost N"),
+            "--max-cost" => {
+                max_cost = args
+                    .next()
+                    .and_then(|s| s.parse().ok())
+                    .expect("--max-cost N")
+            }
             _ => {
                 eprintln!("usage: soup-dictgen --src DIR --out FILE [--max-cost N]");
                 std::process::exit(2);
@@ -204,7 +292,11 @@ fn main() {
         .unwrap_or_else(|e| panic!("{}: {e}", src.display()))
         .flatten()
         .map(|e| e.path())
-        .filter(|p| p.file_name().and_then(|n| n.to_str()).is_some_and(|n| n.starts_with("dictionary") && n.ends_with(".txt")))
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|n| n.starts_with("dictionary") && n.ends_with(".txt"))
+        })
         .collect();
     files.sort();
     assert!(!files.is_empty(), "no dictionary*.txt in {}", src.display());
@@ -216,11 +308,15 @@ fn main() {
         let text = fs::read_to_string(f).unwrap_or_else(|e| panic!("{}: {e}", f.display()));
         for line in text.lines() {
             let mut it = line.split('\t');
-            let (Some(reading), Some(_lid), Some(_rid), Some(cost), Some(surface)) = (it.next(), it.next(), it.next(), it.next(), it.next()) else {
+            let (Some(reading), Some(_lid), Some(_rid), Some(cost), Some(surface)) =
+                (it.next(), it.next(), it.next(), it.next(), it.next())
+            else {
                 continue;
             };
             total += 1;
-            let Ok(cost) = cost.parse::<i64>() else { continue };
+            let Ok(cost) = cost.parse::<i64>() else {
+                continue;
+            };
             if surface.is_empty() || surface.contains([' ', '\t']) {
                 continue;
             }
@@ -228,7 +324,9 @@ fn main() {
                 bad_reading += 1;
                 continue;
             }
-            let e = best.entry((reading.to_string(), surface.to_string())).or_insert(i64::MAX);
+            let e = best
+                .entry((reading.to_string(), surface.to_string()))
+                .or_insert(i64::MAX);
             *e = (*e).min(cost);
         }
     }

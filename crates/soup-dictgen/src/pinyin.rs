@@ -98,13 +98,26 @@ pub fn run(args: Vec<String>) {
             "--pinyin-data" => pd = it.next().map(PathBuf::from),
             "--phrase-pinyin" => pp = it.next().map(PathBuf::from),
             "--out" => out = it.next().map(PathBuf::from),
-            "--weight-scale" => weight_scale = it.next().and_then(|s| s.parse().ok()).expect("--weight-scale N"),
-            "--min-freq" => min_freq = it.next().and_then(|s| s.parse().ok()).expect("--min-freq N"),
+            "--weight-scale" => {
+                weight_scale = it
+                    .next()
+                    .and_then(|s| s.parse().ok())
+                    .expect("--weight-scale N")
+            }
+            "--min-freq" => {
+                min_freq = it
+                    .next()
+                    .and_then(|s| s.parse().ok())
+                    .expect("--min-freq N")
+            }
             _ => usage(),
         }
     }
-    let (Some(jieba), Some(pd), Some(pp), Some(out)) = (jieba, pd, pp, out) else { usage() };
-    let read = |p: &PathBuf| fs::read_to_string(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+    let (Some(jieba), Some(pd), Some(pp), Some(out)) = (jieba, pd, pp, out) else {
+        usage()
+    };
+    let read =
+        |p: &PathBuf| fs::read_to_string(p).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
     let mut st = Stats::default();
 
     // 单字读音：char -> [syllable...]（保持来源顺序）
@@ -114,8 +127,17 @@ pub fn run(args: Vec<String>) {
             continue;
         }
         let body = line.split('#').next().unwrap();
-        let Some((code, pys)) = body.split_once(':') else { continue };
-        let Some(ch) = code.trim().strip_prefix("U+").and_then(|h| u32::from_str_radix(h, 16).ok()).and_then(char::from_u32) else { continue };
+        let Some((code, pys)) = body.split_once(':') else {
+            continue;
+        };
+        let Some(ch) = code
+            .trim()
+            .strip_prefix("U+")
+            .and_then(|h| u32::from_str_radix(h, 16).ok())
+            .and_then(char::from_u32)
+        else {
+            continue;
+        };
         if !is_cjk(ch) {
             continue;
         }
@@ -141,7 +163,9 @@ pub fn run(args: Vec<String>) {
             continue;
         }
         let body = line.split('#').next().unwrap();
-        let Some((w, pys)) = body.split_once(':') else { continue };
+        let Some((w, pys)) = body.split_once(':') else {
+            continue;
+        };
         let w = w.trim();
         let syl: Option<Vec<String>> = pys.split_whitespace().map(plain).collect();
         match syl {
@@ -159,7 +183,9 @@ pub fn run(args: Vec<String>) {
     let mut freq: BTreeMap<String, u64> = BTreeMap::new();
     for line in read(&jieba).lines() {
         let mut f = line.split_whitespace();
-        let (Some(w), Some(n)) = (f.next(), f.next()) else { continue };
+        let (Some(w), Some(n)) = (f.next(), f.next()) else {
+            continue;
+        };
         let Ok(n) = n.parse::<u64>() else { continue };
         if !w.chars().all(is_cjk) {
             st.jieba_skipped_noncjk += 1;
@@ -183,7 +209,11 @@ pub fn run(args: Vec<String>) {
     }
 
     // 词语
-    let mut words: BTreeMap<String, u64> = freq.iter().filter(|(w, _)| w.chars().count() >= 2).map(|(w, &n)| (w.clone(), n)).collect();
+    let mut words: BTreeMap<String, u64> = freq
+        .iter()
+        .filter(|(w, _)| w.chars().count() >= 2)
+        .map(|(w, &n)| (w.clone(), n))
+        .collect();
     for w in phrase_py.keys() {
         if w.chars().count() >= 2 && !words.contains_key(w) {
             words.insert(w.clone(), 5);
@@ -240,7 +270,12 @@ pub fn run(args: Vec<String>) {
                 } else {
                     let pys = &char_py[&cs[i]];
                     polyphone |= pys.len() > 1;
-                    positions.push(pys.iter().zip(shares(pys.len())).map(|(p, s)| (vec![p.clone()], s)).collect());
+                    positions.push(
+                        pys.iter()
+                            .zip(shares(pys.len()))
+                            .map(|(p, s)| (vec![p.clone()], s))
+                            .collect(),
+                    );
                 }
             }
             let mut combos: Vec<(Vec<String>, f64)> = vec![(Vec::new(), 1.0)];
@@ -272,12 +307,20 @@ pub fn run(args: Vec<String>) {
             }
             let total: f64 = combos.iter().map(|c| c.1).sum();
             for (syl, sh) in combos {
-                rows.push((syl.join(" "), ((f as f64 * sh / total).round() as u64).max(1), w.clone()));
+                rows.push((
+                    syl.join(" "),
+                    ((f as f64 * sh / total).round() as u64).max(1),
+                    w.clone(),
+                ));
             }
             continue;
         };
         for (r, s) in readings.iter().zip(shares(readings.len())) {
-            rows.push((r.join(" "), ((f as f64 * s).round() as u64).max(1), w.clone()));
+            rows.push((
+                r.join(" "),
+                ((f as f64 * s).round() as u64).max(1),
+                w.clone(),
+            ));
         }
     }
 

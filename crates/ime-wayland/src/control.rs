@@ -13,7 +13,9 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 pub fn socket_path() -> PathBuf {
-    let dir = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from).unwrap_or_else(std::env::temp_dir);
+    let dir = std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(std::env::temp_dir);
     dir.join("soup-ime.sock")
 }
 
@@ -22,7 +24,10 @@ pub fn bind() -> std::io::Result<UnixListener> {
     if path.exists() {
         // 若已有实例在监听则拒绝启动，否则清理残留文件。
         if UnixStream::connect(&path).is_ok() {
-            return Err(std::io::Error::new(std::io::ErrorKind::AddrInUse, "another soup-ime-wayland is running"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::AddrInUse,
+                "another soup-ime-wayland is running",
+            ));
         }
         std::fs::remove_file(&path)?;
     }

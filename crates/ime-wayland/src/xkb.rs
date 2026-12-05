@@ -15,25 +15,40 @@ impl Xkb {
         let ctx = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
         // SAFETY: fd 来自合成器的 keymap 事件，size 为其声明的长度；xkbcommon 只读 mmap。
         let keymap = unsafe {
-            xkb::Keymap::new_from_fd(&ctx, fd, size as usize, xkb::KEYMAP_FORMAT_TEXT_V1, xkb::KEYMAP_COMPILE_NO_FLAGS)
+            xkb::Keymap::new_from_fd(
+                &ctx,
+                fd,
+                size as usize,
+                xkb::KEYMAP_FORMAT_TEXT_V1,
+                xkb::KEYMAP_COMPILE_NO_FLAGS,
+            )
         }
         .ok()
         .flatten()?;
         let state = xkb::State::new(&keymap);
-        Some(Self { _keymap: keymap, state })
+        Some(Self {
+            _keymap: keymap,
+            state,
+        })
     }
 
     pub fn update_mask(&mut self, depressed: u32, latched: u32, locked: u32, group: u32) {
-        self.state.update_mask(depressed, latched, locked, 0, 0, group);
+        self.state
+            .update_mask(depressed, latched, locked, 0, 0, group);
     }
 
     /// evdev 键码 → keysym（xkb 键码 = evdev + 8）。无对应时返回 0。
     pub fn keysym(&self, evdev: u32) -> u32 {
-        self.state.key_get_one_sym(xkb::Keycode::new(evdev + 8)).raw()
+        self.state
+            .key_get_one_sym(xkb::Keycode::new(evdev + 8))
+            .raw()
     }
 
     pub fn rime_modifiers(&self) -> Modifiers {
-        let active = |name: &str| self.state.mod_name_is_active(name, xkb::STATE_MODS_EFFECTIVE);
+        let active = |name: &str| {
+            self.state
+                .mod_name_is_active(name, xkb::STATE_MODS_EFFECTIVE)
+        };
         let mut m = Modifiers::NONE;
         if active(xkb::MOD_NAME_SHIFT) {
             m = m | Modifiers::SHIFT;

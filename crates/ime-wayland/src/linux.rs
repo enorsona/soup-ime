@@ -12,7 +12,10 @@ use crate::{control, keymap, xkb::Xkb};
 use calloop::generic::Generic;
 use calloop::{EventLoop, Interest, Mode, PostAction};
 use calloop_wayland_source::WaylandSource;
-use ime_core::{Config, Engine, ImeState, KeyEvent, MockEngine, Modifiers, RimeEngine, RimeOptions, Stage, Update};
+use ime_core::{
+    Config, Engine, ImeState, KeyEvent, MockEngine, Modifiers, RimeEngine, RimeOptions, Stage,
+    Update,
+};
 use ime_render::{to_bgra, CandidateView, Renderer};
 use std::collections::HashSet;
 use std::os::fd::AsFd;
@@ -29,9 +32,13 @@ use wayland_client::protocol::wl_shm::{self, WlShm};
 use wayland_client::protocol::wl_shm_pool::WlShmPool;
 use wayland_client::protocol::wl_surface::WlSurface;
 use wayland_client::{delegate_noop, Connection, Dispatch, QueueHandle, WEnum};
-use wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_method_keyboard_grab_v2::{self, ZwpInputMethodKeyboardGrabV2};
+use wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_method_keyboard_grab_v2::{
+    self, ZwpInputMethodKeyboardGrabV2,
+};
 use wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
-use wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_method_v2::{self, ZwpInputMethodV2};
+use wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_method_v2::{
+    self, ZwpInputMethodV2,
+};
 use wayland_protocols_misc::zwp_input_method_v2::client::zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 use wayland_protocols_misc::zwp_virtual_keyboard_v1::client::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
@@ -72,7 +79,9 @@ impl App {
             }
             if self.popup.is_none() {
                 let surface = self.compositor.create_surface(&self.qh, ());
-                let popup = self.input_method.get_input_popup_surface(&surface, &self.qh, ());
+                let popup = self
+                    .input_method
+                    .get_input_popup_surface(&surface, &self.qh, ());
                 self.popup = Some((surface, popup));
             }
         } else {
@@ -91,7 +100,10 @@ impl App {
         // xkbcommon：按当前 keymap 与修饰键状态得到 keysym（含 Shift 后的字符、非 US 布局）
         let (sym, mut mods) = match &self.xkb {
             Some(x) => (Some(x.keysym(key)).filter(|&s| s != 0), x.rime_modifiers()),
-            None => (keymap::keysym(key, self.xkb_mods & 1 != 0), keymap::modifiers(self.xkb_mods)),
+            None => (
+                keymap::keysym(key, self.xkb_mods & 1 != 0),
+                keymap::modifiers(self.xkb_mods),
+            ),
         };
         if !pressed {
             mods = mods | Modifiers::RELEASE;
@@ -152,7 +164,9 @@ impl App {
     }
 
     fn draw_popup(&mut self, u: &Update) {
-        let Some(surface) = self.popup.as_ref().map(|(s, _)| s.clone()) else { return };
+        let Some(surface) = self.popup.as_ref().map(|(s, _)| s.clone()) else {
+            return;
+        };
         // 预编辑已在应用内联显示，候选窗里不再重复
         let mut view = CandidateView::from_snapshot(&u.snapshot);
         view.preedit = None;
@@ -196,9 +210,21 @@ impl App {
         match verb {
             "status" => {
                 let s = self.ime.engine().status();
-                format!("{}\t{}\t{}", s.schema_id, s.schema_name, if s.ascii_mode { "ascii" } else { "native" })
+                format!(
+                    "{}\t{}\t{}",
+                    s.schema_id,
+                    s.schema_name,
+                    if s.ascii_mode { "ascii" } else { "native" }
+                )
             }
-            "schemas" => self.ime.engine().schemas().into_iter().map(|(i, n)| format!("{i}\t{n}")).collect::<Vec<_>>().join("\n"),
+            "schemas" => self
+                .ime
+                .engine()
+                .schemas()
+                .into_iter()
+                .map(|(i, n)| format!("{i}\t{n}"))
+                .collect::<Vec<_>>()
+                .join("\n"),
             "schema" => {
                 if self.ime.engine_mut().select_schema(arg.trim()) {
                     "ok".into()
@@ -218,7 +244,11 @@ impl App {
 
 pub fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
     let mock = args.iter().any(|a| a == "--mock");
-    let config = match args.iter().position(|a| a == "--config").and_then(|i| args.get(i + 1)) {
+    let config = match args
+        .iter()
+        .position(|a| a == "--config")
+        .and_then(|i| args.get(i + 1))
+    {
         Some(p) => Config::load(Path::new(p))?,
         None => Config::load_default(),
     };
@@ -238,11 +268,14 @@ pub fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
     let compositor: WlCompositor = globals.bind(&qh, 4..=6, ())?;
     let shm: WlShm = globals.bind(&qh, 1..=1, ())?;
     let seat: WlSeat = globals.bind(&qh, 1..=8, ())?;
-    let im_mgr: ZwpInputMethodManagerV2 =
-        globals.bind(&qh, 1..=1, ()).map_err(|_| "compositor does not support zwp_input_method_manager_v2")?;
+    let im_mgr: ZwpInputMethodManagerV2 = globals
+        .bind(&qh, 1..=1, ())
+        .map_err(|_| "compositor does not support zwp_input_method_manager_v2")?;
     let vk_mgr: Option<ZwpVirtualKeyboardManagerV1> = globals.bind(&qh, 1..=1, ()).ok();
     if vk_mgr.is_none() {
-        eprintln!("warning: no zwp_virtual_keyboard_manager_v1; unhandled keys cannot be forwarded");
+        eprintln!(
+            "warning: no zwp_virtual_keyboard_manager_v1; unhandled keys cannot be forwarded"
+        );
     }
     let input_method = im_mgr.get_input_method(&seat, &qh, ());
     let vk = vk_mgr.map(|m| m.create_virtual_keyboard(&seat, &qh, ()));
@@ -256,18 +289,21 @@ pub fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
     let ctl_fd = control.as_fd().try_clone_to_owned()?;
     event_loop
         .handle()
-        .insert_source(Generic::new(ctl_fd, Interest::READ, Mode::Level), |_, _, app: &mut App| {
-            loop {
-                match app.control.accept() {
-                    Ok((stream, _)) => {
-                        let _ = control::serve_one(stream, |cmd| app.control_command(cmd));
+        .insert_source(
+            Generic::new(ctl_fd, Interest::READ, Mode::Level),
+            |_, _, app: &mut App| {
+                loop {
+                    match app.control.accept() {
+                        Ok((stream, _)) => {
+                            let _ = control::serve_one(stream, |cmd| app.control_command(cmd));
+                        }
+                        Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
+                        Err(e) => return Err(e),
                     }
-                    Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => break,
-                    Err(e) => return Err(e),
                 }
-            }
-            Ok(PostAction::Continue)
-        })
+                Ok(PostAction::Continue)
+            },
+        )
         .map_err(|e| e.error.to_string())?;
 
     let mut app = App {
@@ -293,7 +329,10 @@ pub fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
         report_every: config.latency_report_every,
         keys: 0,
     };
-    eprintln!("soup-ime-wayland ready; control socket {}", control::socket_path().display());
+    eprintln!(
+        "soup-ime-wayland ready; control socket {}",
+        control::socket_path().display()
+    );
     while app.running {
         event_loop.dispatch(None, &mut app)?;
         conn.flush()?;
@@ -303,11 +342,26 @@ pub fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 impl Dispatch<WlRegistry, GlobalListContents> for App {
-    fn event(_: &mut Self, _: &WlRegistry, _: wl_registry::Event, _: &GlobalListContents, _: &Connection, _: &QueueHandle<Self>) {}
+    fn event(
+        _: &mut Self,
+        _: &WlRegistry,
+        _: wl_registry::Event,
+        _: &GlobalListContents,
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
+    }
 }
 
 impl Dispatch<ZwpInputMethodV2, ()> for App {
-    fn event(app: &mut Self, _: &ZwpInputMethodV2, event: zwp_input_method_v2::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        app: &mut Self,
+        _: &ZwpInputMethodV2,
+        event: zwp_input_method_v2::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         use zwp_input_method_v2::Event;
         match event {
             Event::Activate => app.pending_active = true,
@@ -346,12 +400,22 @@ impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for App {
                 if format == WEnum::Value(wl_keyboard::KeymapFormat::XkbV1) {
                     match Xkb::from_fd(fd, size) {
                         Some(x) => app.xkb = Some(x),
-                        None => eprintln!("warning: failed to compile keymap; using built-in US table"),
+                        None => {
+                            eprintln!("warning: failed to compile keymap; using built-in US table")
+                        }
                     }
                 }
             }
-            Event::Key { time, key, state, .. } => app.on_key(time, key, state),
-            Event::Modifiers { mods_depressed, mods_latched, mods_locked, group, .. } => {
+            Event::Key {
+                time, key, state, ..
+            } => app.on_key(time, key, state),
+            Event::Modifiers {
+                mods_depressed,
+                mods_latched,
+                mods_locked,
+                group,
+                ..
+            } => {
                 app.xkb_mods = mods_depressed | mods_latched;
                 if let Some(x) = &mut app.xkb {
                     x.update_mask(mods_depressed, mods_latched, mods_locked, group);
@@ -368,7 +432,14 @@ impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for App {
 }
 
 impl Dispatch<WlBuffer, ()> for App {
-    fn event(_: &mut Self, buffer: &WlBuffer, event: wl_buffer::Event, _: &(), _: &Connection, _: &QueueHandle<Self>) {
+    fn event(
+        _: &mut Self,
+        buffer: &WlBuffer,
+        event: wl_buffer::Event,
+        _: &(),
+        _: &Connection,
+        _: &QueueHandle<Self>,
+    ) {
         if let wl_buffer::Event::Release = event {
             buffer.destroy();
         }
