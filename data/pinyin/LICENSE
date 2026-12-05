@@ -1,0 +1,19 @@
+soup_pinyin.dict.yaml is a derivative work of three MIT-licensed data sets (plus Unicode-licensed
+Unihan data inside the second one), converted by crates/soup-dictgen. It is distributed under the
+terms of those licenses, reproduced verbatim next to it:
+
+  1. jieba (fxsjy/jieba) dict.txt — word list and frequencies
+     MIT, Copyright (c) 2013 Sun Junyi               -> LICENSE.jieba
+  2. mozillazg/pinyin-data pinyin.txt — per-character readings
+     MIT, Copyright (c) 2016 mozillazg               -> LICENSE.pinyin-data
+     (merged from Unicode Unihan data under the Unicode License v3 -> LICENSE.unicode)
+  3. mozillazg/phrase-pinyin-data pinyin.txt — phrase readings
+     MIT, Copyright (c) 2017 mozillazg               -> LICENSE.phrase-pinyin-data
+
+Keep these license files next to the dictionary in any redistribution.
+
+The converter source (crates/soup-dictgen) and the schemas (rime/soup_pinyin.schema.yaml,
+rime/soup_t9.schema.yaml) are MIT-licensed; see the top-level LICENSE.
+
+Deliberately not used: CC-CEDICT (CC BY-SA 4.0), Zdic data, rime-luna-pinyin (LGPL-3.0),
+rime-prelude (LGPL-3.0), essay.txt. No copyleft data is included.

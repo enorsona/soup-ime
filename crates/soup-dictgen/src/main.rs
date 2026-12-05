@@ -1,6 +1,7 @@
 //! soup-dictgen：Mozc `dictionary_oss/dictionary*.txt` → Rime `soup_japanese.dict.yaml`。
 //!
-//!   soup-dictgen --src DIR --out FILE [--max-cost N]
+//!   soup-dictgen --src DIR --out FILE [--max-cost N]      # 日文
+//!   soup-dictgen pinyin --jieba F --pinyin-data F --phrase-pinyin F --out F   # 全拼，见 pinyin.rs
 //!
 //! 输入行格式（Mozc）：`読み<TAB>左ID<TAB>右ID<TAB>コスト<TAB>表記`（读音是平假名，可含「ー」）。
 //! 输出行格式（Rime）：`表記<TAB>romaji<TAB>weight`。
@@ -16,6 +17,8 @@
 //! - 补充：读音不超过 7 个假名的词，若词典里没有「读音本身（平假名）」或「片假名」写法，则补上
 //!   （cost = 该读音最低 cost + 1500 / + 2500，仍受 --max-cost 约束），保证常用读音都能直接打出假名。
 //! - 输出按 (code, weight 降序, 表记) 排序，结果与输入文件、参数完全确定。
+
+mod pinyin;
 
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
@@ -172,6 +175,11 @@ fn weight(cost: i64) -> u64 {
 }
 
 fn main() {
+    // 子命令：`soup-dictgen pinyin ...` 生成全拼词典；不带子命令时生成日文词典
+    if std::env::args().nth(1).as_deref() == Some("pinyin") {
+        pinyin::run(std::env::args().skip(2).collect());
+        return;
+    }
     let mut src = None;
     let mut out = None;
     let mut max_cost: i64 = 8500;
