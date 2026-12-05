@@ -2,11 +2,15 @@ import Cocoa
 import InputMethodKit
 
 /// IMK 控制器：只做“收按键 → 交给内核 → 上屏 / 设预编辑 / 贴候选位图”。
-/// 选词（数字/空格）、翻页（-= ,. PageUp/Down）、Esc、Shift 切中英、Ctrl+Shift+Space 切方案都由 Rime 处理，
-/// 与其他平台完全一致。macOS 额外把 Option+Shift 映射成 Ctrl+Shift+Space。
+/// 选词、翻页、Esc、单击 Shift 切中英、Ctrl+Shift+Space 切中/日由 Rime 处理。
+/// Option+Shift（只按这两个修饰键，松开时、中间没有别的键）也切中/日，且不会连带触发单击 Shift 的中英切换。
+/// 按键字符按当前方案解释：中文=US/ABC（ANSI），日文=JIS，不跟系统当前布局走。
 @objc(SoupInputController)
 final class SoupInputController: IMKInputController {
-    private var comboActive = false
+    /// Option+Shift 和弦进行中：吞掉 Shift 的按下/松开，避免被当成“单击 Shift”。
+    private var optShiftChord = false
+    /// 和弦期间按过别的键，松开时不再切方案。
+    private var optShiftCancelled = false
 
     override func recognizedEvents(_ sender: Any!) -> Int {
         Int(NSEvent.EventTypeMask.keyDown.rawValue | NSEvent.EventTypeMask.flagsChanged.rawValue)
@@ -20,31 +24,79 @@ final class SoupInputController: IMKInputController {
             handleFlags(event, client: client, engine: engine)
             return false   // 修饰键事件总是让系统也看到
         case .keyDown:
-            // ⌘ 组合键一律交还给应用
             if event.modifierFlags.contains(.command) { return false }
-            guard let ks = KeyMap.keysym(event) else { return false }
-            let handled = soup_engine_process_key(engine, ks, KeyMap.modifiers(event.modifierFlags))
-            if handled { update(client: client, engine: engine) }
-            return handled
+            // Option+Shift 期间又按了别的键：取消切方案，这一键仍按当前方案处理
+            if optShiftChord { optShiftCancelled = true }
+            let japanese = currentSchemaIsJapanese(engine)
+            let mods = KeyMap.modifiers(event.modifierFlags)
+            if let ks = KeyMap.keysym(event, japanese: japanese) {
+                let handled = soup_engine_process_key(engine, ks, mods)
+                if handled {
+                    update(client: client, engine: engine)
+                    return true
+                }
+            }
+            // Rime 没吃掉：英文子模式，或中文下未在组字时，把按方案译出的字符直接上屏
+            // （否则系统会按当前物理/系统布局插入，JIS 上就会打出 ^ 而不是 =）
+            if event.modifierFlags.contains(.control) { return false }
+            if let s = KeyMap.character(event, japanese: japanese), shouldInsertPassthrough(s, engine: engine) {
+                let none = NSRange(location: NSNotFound, length: 0)
+                client.insertText(s, replacementRange: none)
+                return true
+            }
+            return false
         default:
             return false
         }
     }
 
+    /// 英文模式总是自己上屏；中文且没有预编辑/候选时，也用译出的字符，避免漏回系统布局。
+    private func shouldInsertPassthrough(_ s: String, engine: OpaquePointer) -> Bool {
+        guard let u = s.unicodeScalars.first, u.value >= 0x20, u.value != 0x7f else { return false }
+        if soup_engine_ascii_mode(engine) { return true }
+        if soup_engine_candidate_count(engine) != 0 { return false }
+        var cursor: UInt32 = 0
+        if let p = soup_engine_preedit(engine, &cursor) {
+            soup_string_free(p)
+            return false
+        }
+        return true
+    }
+
+    private func currentSchemaIsJapanese(_ engine: OpaquePointer) -> Bool {
+        guard let p = soup_engine_schema_id(engine) else { return false }
+        let id = String(cString: p)
+        soup_string_free(p)
+        return KeyMap.isJapaneseSchema(id)
+    }
+
     private func handleFlags(_ event: NSEvent, client: IMKTextInput, engine: OpaquePointer) {
         let f = event.modifierFlags.intersection([.shift, .option, .control, .command])
-        if comboActive {
-            // Option+Shift 组合期间吞掉修饰键变化，直到两键都松开，避免 Rime 把 Shift 松开当成“单击 Shift”
-            if !f.contains(.shift) && !f.contains(.option) { comboActive = false }
-            return
-        }
-        if [56, 60, 58, 61].contains(event.keyCode) && f == [.shift, .option] {
-            comboActive = true
-            if soup_engine_process_key(engine, 0x20, KeyMap.control | KeyMap.shift) {
-                update(client: client, engine: engine)
+        let both = f.contains(.shift) && f.contains(.option) && !f.contains(.control) && !f.contains(.command)
+
+        if both {
+            if !optShiftChord {
+                optShiftChord = true
+                optShiftCancelled = false
             }
             return
         }
+
+        if optShiftChord {
+            // 还按着其中一个：继续吞，等两个都松开
+            if f.contains(.shift) || f.contains(.option) { return }
+            let toggle = !optShiftCancelled
+            optShiftChord = false
+            optShiftCancelled = false
+            if toggle {
+                // 交给 Rime 的方案切换（与 Ctrl+Shift+Space 相同）
+                if soup_engine_process_key(engine, 0x20, KeyMap.control | KeyMap.shift) {
+                    update(client: client, engine: engine)
+                }
+            }
+            return
+        }
+
         guard let ks = KeyMap.modifierKeysym(event.keyCode) else { return }
         var mods = KeyMap.modifiers(event.modifierFlags)
         if !KeyMap.isPressed(event) { mods |= KeyMap.release }
@@ -78,7 +130,6 @@ final class SoupInputController: IMKInputController {
     }
 
     override func commitComposition(_ sender: Any!) {
-        // 应用要求结束组合（如点击别处）：清空，不上屏拼音
         if let e = SoupCore.shared.engine { soup_engine_reset(e) }
         CandidateWindow.shared.hide()
     }
@@ -89,7 +140,8 @@ final class SoupInputController: IMKInputController {
             client.setMarkedText("", selectionRange: NSRange(location: 0, length: 0), replacementRange: NSRange(location: NSNotFound, length: 0))
         }
         CandidateWindow.shared.hide()
-        comboActive = false
+        optShiftChord = false
+        optShiftCancelled = false
         super.deactivateServer(sender)
     }
 }

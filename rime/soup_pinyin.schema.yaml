@@ -42,12 +42,13 @@ speller:
   alphabet: "abcdefghijklmnopqrstuvwxyz"
   delimiter: " '"
   algebra:
-    # 简拼：首字母，以及 zh/ch/sh 声母
+    # 简拼：首字母，以及 zh/ch/sh 声母（nh → 你好）。不是纠错。
     - abbrev/^([a-z]).+$/$1/
     - abbrev/^([zcs]h).+$/$1/
-    # ü：词典里写 v（nv lv），也允许 lue/nue，和 jqxy 后的 u 写成 v
+    # ü：词典里写 v（nv lv），也允许 lue/nue，和 jqxy 后的 u 写成 v。不是模糊音/纠错。
     - derive/^([nl])ve$/$1ue/
     - derive/^([jqxy])u/$1v/
+    # 没有 ng/gn、uen/un、iou/iu、ui/uei、ou/uo 这类自动纠错/模糊音规则。
 
 translator:
   dictionary: soup_pinyin
@@ -56,6 +57,7 @@ translator:
   enable_user_dict: true
   enable_sentence: true
   enable_completion: true
+  enable_correction: false    # 关掉 librime 的拼写自动纠错
   enable_encoder: true        # 把连续上屏的词学成新词
   encode_commit_history: true
   max_phrase_length: 5

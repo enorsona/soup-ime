@@ -309,6 +309,13 @@ pub unsafe extern "C" fn soup_engine_schema_name(engine: *const SoupEngine) -> *
 /// # Safety
 /// `engine` 有效。
 #[no_mangle]
+pub unsafe extern "C" fn soup_engine_schema_id(engine: *const SoupEngine) -> *mut c_char {
+    to_c(&(*engine).ime.engine().status().schema_id)
+}
+
+/// # Safety
+/// `engine` 有效。
+#[no_mangle]
 pub unsafe extern "C" fn soup_engine_ascii_mode(engine: *const SoupEngine) -> bool {
     (*engine).ime.engine().status().ascii_mode
 }
@@ -324,7 +331,8 @@ pub unsafe extern "C" fn soup_engine_render_bgra(
 ) -> *mut u8 {
     let e = &mut *engine;
     let snap = e.ime.current().clone();
-    let view = CandidateView::from_snapshot(&snap);
+    let keys = ime_render::page_keys_for_schema(&(*engine).ime.engine().status().schema_id);
+    let view = CandidateView::from_snapshot_with_keys(&snap, keys);
     match e.renderer.render(&view, scale) {
         Some(pm) => {
             *width = pm.width();

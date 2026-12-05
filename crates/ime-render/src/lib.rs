@@ -38,12 +38,18 @@ impl<'a> CandidateView<'a> {
                 })
                 .collect(),
             highlighted: menu.highlighted,
-            footer: page_hint_string(menu),
+            footer: page_hint_string(menu, "-/="),
         }
     }
 
     pub fn from_snapshot(s: &'a Snapshot) -> Self {
         Self::from_menu(s.preedit.as_ref().map(|p| p.text.as_str()), &s.menu)
+    }
+
+    pub fn from_snapshot_with_keys(s: &'a Snapshot, keys: &str) -> Self {
+        let mut v = Self::from_menu(s.preedit.as_ref().map(|p| p.text.as_str()), &s.menu);
+        v.footer = page_hint_string(&s.menu, keys);
+        v
     }
 
     pub fn is_empty(&self) -> bool {
@@ -52,7 +58,7 @@ impl<'a> CandidateView<'a> {
 }
 
 /// 有候选时提示翻页键。第 1 页且还有下页时写 `1…`，已经翻过或到末页时写页码。
-pub fn page_hint_string(menu: &Menu) -> Option<String> {
+pub fn page_hint_string(menu: &Menu, keys: &str) -> Option<String> {
     if menu.candidates.is_empty() {
         return None;
     }
@@ -62,7 +68,16 @@ pub fn page_hint_string(menu: &Menu) -> Option<String> {
     } else {
         "…".into()
     };
-    Some(format!("-/=翻页  {n}{rest}"))
+    Some(format!("{keys}翻页  {n}{rest}"))
+}
+
+/// 日文方案 '-' 是长音，提示用 =/+；中文（按 US 布局解释）用 -/=。
+pub fn page_keys_for_schema(schema_id: &str) -> &'static str {
+    if schema_id == "soup_japanese" {
+        "=/+"
+    } else {
+        "-/="
+    }
 }
 
 /// 布局结果（逻辑像素，乘以 scale 前）。

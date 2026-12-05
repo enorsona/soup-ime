@@ -40,8 +40,9 @@ char *soup_engine_take_commit(SoupEngine *engine);
 char *soup_engine_preedit(const SoupEngine *engine, uint32_t *cursor_bytes);
 uint32_t soup_engine_candidate_count(const SoupEngine *engine);
 char *soup_engine_candidate_text(const SoupEngine *engine, uint32_t index);
-/* 当前方案名与中/英状态 */
+/* 当前方案名、方案 id 与中/英状态 */
 char *soup_engine_schema_name(const SoupEngine *engine);
+char *soup_engine_schema_id(const SoupEngine *engine);
 bool soup_engine_ascii_mode(const SoupEngine *engine);
 
 /* 渲染候选窗为预乘 BGRA（CoreGraphics: premultipliedFirst | byteOrder32Little）。
