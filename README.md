@@ -43,16 +43,19 @@
 | `platform/macos` | IMK 输入法 + `build.sh` / `install.sh` / `uninstall.sh` | 🧪 可安装试用 |
 | `platform/windows` | TSF 计划 | 📝 README |
 | `platform/ios` | 键盘扩展计划 | 📝 README |
-| `rime/` | 四端共享 Rime 配置（原创日文方案 `soup_japanese`、中/日/英切换、统一标点） | ✅ 中文、日文端到端测试通过 |
-| `crates/soup-dictgen` + `scripts/gen-japanese-dict.sh` | 从 Mozc 开源词典生成日文词典（固定 commit + sha256） | ✅ |
+| `rime/` | 四端共享 Rime 配置：自带 `default.yaml`，原创方案 `soup_pinyin`（全拼，默认）、`soup_japanese`、`soup_t9`（九宫格），统一标点 | ✅ 全拼、日文、九宫格端到端测试通过 |
+| `crates/soup-dictgen` + `scripts/gen-*-dict.sh` | 生成日文词典（Mozc）和全拼词典（jieba + pinyin-data，全是 MIT），固定 commit + sha256 | ✅ |
 | `data/japanese/` | 生成好的日文词典 + 许可证/来源说明 | ✅ 33 MB |
+| `data/pinyin/` | 生成好的全拼词典（49.4 万条）+ 许可证/来源说明 | ✅ 14.7 MB |
+| `eval/` | 全拼 / 九宫格评测集（155 条）与结果 | ✅ |
 
 ## 许可
 
 - 代码、`rime/` 下的方案与配置、词典生成器：**MIT**（`LICENSE`，Copyright (c) 2026 Syllaris）。
 - `data/japanese/soup_japanese.dict.yaml`：Mozc 开源词典的衍生物，随带 BSD-3-Clause / IPAdic（NAIST·ICOT）/ 冲绳词典（公共领域）声明，**再分发必须附带 `data/japanese/LICENSE.mozc`**，详见 `data/japanese/NOTICE.md`。
-- 中文词库（朙月拼音，LGPL-3.0）**不在本仓库**：运行时只读读取鼠须管 / 系统 rime-data。
-- 完整清单见 `THIRD_PARTY.md`。
+- `data/pinyin/soup_pinyin.dict.yaml`：由 jieba（MIT）+ mozillazg/pinyin-data（MIT，读音取自 Unicode Unihan）+ mozillazg/phrase-pinyin-data（MIT）生成，三份许可证原文都随带。
+- **不含任何 copyleft 内容**：不再使用朙月拼音 / rime-prelude（LGPL-3.0）；CC-CEDICT、Zdic 等 CC BY-SA 来源有意排除（见 `data/pinyin/NOTICE.md`）。
+- 运行时仍 `dlopen` librime（BSD-3-Clause）；macOS 目前只读加载鼠须管自带的 `librime.1.dylib`，但不读它的任何方案/词库数据。- 完整清单见 `THIRD_PARTY.md`。
 
 ## 路线图
 
@@ -60,7 +63,7 @@
    - Linux：xkbcommon 键位映射、按键重复、密码框自动英文、双缓冲 shm 池、fractional scale、Hyprland 实测与延迟对比 fcitx5。
    - macOS：安装实测、Option+Shift 映射到 Rime 切换键、菜单图标、多显示器坐标。
 2. **Windows**：TSF COM DLL + 独立候选窗进程（参考小狼毫），共用 `ime-ffi`。
-3. **iOS**：键盘扩展（参考仓输入法），在内存上限内跑 librime + CPU 渲染。
+3. **iOS**（排到最后）：键盘扩展（参考仓输入法），在内存上限内跑 librime + CPU 渲染。先优化内存：词典表和 prism 都是 mmap 只读映射，可以按需裁剪词表（`--min-freq`）；九宫格方案（`soup_t9`）和 `ime-core::t9` 的音节选择栏就是为它准备的。
 
 ## 构建
 
@@ -77,8 +80,14 @@ cargo run -p ime-render --example render_sample -- target/candidates.png
 cargo run -p soup-cli -- 'nihao{space}zhongwen{1}[' --bench 200
 cargo run -p soup-cli -- --mock nihao{space}   # 不加载 librime
 
-# 重新生成日文词典（从固定版本的 Mozc 数据，可复现；仓库里已提交生成结果，通常不需要）
+# 全拼 / 九宫格：终端里试、跑评测集
+cargo run -p soup-cli -- --schema soup_pinyin nihao
+cargo run -p soup-cli -- --t9 64426                         # 九宫格：列出拼音音节选项、切分和前几个候选
+cargo run --release -p soup-cli -- --eval eval/cases.tsv --mode pinyin   # 或 --mode t9
+
+# 重新生成词典（从固定版本的上游数据，可复现；仓库里已提交生成结果，通常不需要）
 scripts/gen-japanese-dict.sh
+scripts/gen-pinyin-dict.sh
 
 # macOS 输入法：只构建 / 安装到 ~/Library/Input Methods（不需要 sudo）/ 卸载
 platform/macos/build.sh
@@ -94,9 +103,9 @@ echo status | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/soup-ime.sock
 
 soup-ime 每次启动会把 `rime/` 和 `data/*/` 同步到 Rime 用户目录：
 
-- **受管文件**（`soup_default.yaml`、`soup_punctuation.yaml`、`soup_japanese.schema.yaml`、日文词典……）：内容不同就覆盖，**不要手工编辑**；
-- **`*.custom.yaml`**（如 `default.custom.yaml`、`luna_pinyin_simp.custom.yaml`）：这是 Rime 约定的个人补丁文件。soup-ime **只在它不存在时**创建一份桩文件（里面只有一行 include，引入受管的默认设置），**之后永远不会覆盖**——代码里就是按文件名后缀判断，并有单元测试覆盖（`install_never_overwrites_custom_yaml`）。
-- 想改页大小、快捷键、换方案等：在 `default.custom.yaml` 的 `patch:` 下追加即可，例如 `menu/page_size: 9`。保留那行 `__include: soup_default:/patch`，否则 soup-ime 的默认设置不生效。
+- **受管文件**（`default.yaml`、`soup_pinyin.schema.yaml`、`soup_t9.schema.yaml`、`soup_japanese.schema.yaml`、`soup_punctuation.yaml`、各词典……）：内容不同就覆盖，**不要手工编辑**；
+- **`*.custom.yaml`**（如 `default.custom.yaml`，也可以给某个方案写 `soup_pinyin.custom.yaml`）：这是 Rime 约定的个人补丁文件。soup-ime **只在它不存在时**创建一份桩文件（只有注释和 `patch: {}`），**之后永远不会覆盖**——代码里就是按文件名后缀判断，并有单元测试覆盖（`install_never_overwrites_custom_yaml`）。
+- 想改页大小、快捷键、换方案等：在 `default.custom.yaml` 的 `patch:` 下追加即可，例如 `menu/page_size: 9`。它补丁的对象是 soup-ime 受管的 `default.yaml`。
 - 桩文件只创建一次；以后 soup-ime 更新了桩文件模板，已有的不会变——需要的话删掉旧的让它重建。
 
 ### macOS 试用
@@ -104,11 +113,11 @@ soup-ime 每次启动会把 `rime/` 和 `data/*/` 同步到 Rime 用户目录：
 1. `platform/macos/install.sh`（会构建、复制到 `~/Library/Input Methods/SoupIME.app` 并注册输入源）。
 2. 注销并重新登录。
 3. 系统设置 → 键盘 → 输入法 → 编辑… → “+” → 简体中文 → **Soup 输入法** → 添加。
-4. 首次切到它时会在后台部署 Rime（编译日文词库约 5–10 秒），期间按键直接交给应用。
+4. 首次切到它时会在后台部署 Rime（编译全拼词库几秒、日文词库约 5–10 秒），期间按键直接交给应用。
 
-按键：数字/空格选词，`-` `=` 或 `,` `.` 翻页，Esc 取消，单击 Shift 切中英，`Ctrl+Shift+Space` 或 `Option+Shift` 切中/日。
+按键：数字/空格选词，`-` `=` 翻页，Esc 取消，单击 Shift 切中英，`Ctrl+Shift+Space`（或 `Option+Shift`）在全拼和日文之间切换，`Ctrl+Shift+T` 进入九宫格（`Ctrl+Shift+Space` 回全拼）。全拼无声调，ü 写 `v`（nv、lv），支持整句、`nh`→你好 这样的首字母简拼和用户词频学习。
 日志：`~/Library/Logs/SoupIME/soup-ime.log`（启动/错误）、`latency.log`（每键一行，每 200 键一段 p50/p95 统计）、Rime 自身日志。
 Rime 用户目录：`~/Library/Application Support/SoupIME/rime`（不碰 `~/Library/Rime` 和鼠须管）。
 
-环境变量：`SOUP_RIME_LIB`（librime 路径）、`SOUP_RIME_SHARED`（测试用共享数据目录）。
+环境变量：`SOUP_RIME_LIB`（librime 路径）。
 配置文件 `soup-ime.toml`（macOS：`~/Library/Application Support/SoupIME/`，Linux：`~/.config/soup-ime/`），字段见 `crates/ime-core/src/config.rs`。

@@ -7,20 +7,22 @@ soup-ime 自身代码为 MIT（见 `LICENSE`，Copyright (c) 2026 Syllaris）。
 | 内容 | 位置 | 许可 | 说明 |
 |---|---|---|---|
 | 日文词典（Mozc 开源词典的衍生物） | `data/japanese/soup_japanese.dict.yaml` | BSD-3-Clause（Google）+ IPAdic（NAIST / ICOT）条款 + 冲绳词典（公共领域） | 全文见 `data/japanese/LICENSE.mozc`，说明见 `data/japanese/NOTICE.md`。**再分发必须带上这些文件。** 固定上游 commit `26a0f5ee9fafebf8524598194390d5510a51000c` |
+| 全拼词典 | `data/pinyin/soup_pinyin.dict.yaml` | MIT（jieba）+ MIT（pinyin-data；读音数据源自 Unicode Unihan，Unicode License v3）+ MIT（phrase-pinyin-data） | 许可证原文：`data/pinyin/LICENSE.jieba`、`LICENSE.pinyin-data`、`LICENSE.phrase-pinyin-data`、`LICENSE.unicode`，来源、固定 commit、转换方式见 `data/pinyin/NOTICE.md`。**再分发必须带上这些文件。** jieba `67fa2e36e72f69d9134b8a1037b83fbb070b9775`；pinyin-data `056e333e26926c3f532519264ec32a6c71aafed2`；phrase-pinyin-data `99b9fa87503f6598c94dd7c083c170b71675410b` |
 
 **IPAdic 要点**：版权声明为 “Copyright 2000, 2001, 2002, 2003 Nara Institute of Science and Technology. All Rights Reserved.”。允许使用、复制、再分发（原样或修改后），条件是每份拷贝必须包含该版权声明和其后的 NO WARRANTY 段落；词条大部分源自 ICOT Free Software，同样适用其免责条件。
 
 **有意不使用**：
 - JMdict（EDRDG，CC BY-SA 4.0）——会给词典加上署名与相同方式共享义务；Mozc 词典已够用。以后想加，需要单独放在 `data/` 下并附 EDRDG 许可声明。
 - gkovacs/rime-japanese——上游没有 LICENSE，不分发、不复制其文本。
+- 朙月拼音 rime-luna-pinyin、rime-prelude / essay（LGPL-3.0）——soup-ime 已不再使用，也不读取。
+- CC-CEDICT（CC BY-SA）、Zdic、mozillazg 仓库里的 `large_pinyin.txt` / `cc_cedict.txt` / `zdic.txt`（来自上述 CC BY-SA 来源）——只用两个仓库的 `pinyin.txt`。
+- 关于 jieba 词频语料：jieba 的 MIT 许可覆盖其代码与 `dict.txt` 文件本身，但上游没有公开 `dict.txt` 的语料出处（社区普遍认为来自人民日报等语料统计）。我们只取词语与词频这类事实性统计，不取任何文本；这是一个需要知晓的来源风险，见 `data/pinyin/NOTICE.md`。
 
 ## 运行时使用，不随仓库分发
 
 | 组件 | 许可 | 说明 |
 |---|---|---|
-| librime（Rime 输入法引擎） | BSD-3-Clause | 运行时 `dlopen`。macOS 默认只读加载鼠须管自带的 `librime.1.dylib`；Linux 用系统的 `librime.so`。soup-ime 不静态链接、不复制它。将来若随 app 一起打包 librime，需要附带其许可证 |
-| **rime-luna-pinyin（朙月拼音，方案 `luna_pinyin_simp` 所依赖的数据）** | **LGPL-3.0** | **不放进本仓库。** macOS 上运行时读取鼠须管自带的 `SharedSupport`（只读）；Linux 上读取系统的 `rime-data`。因此 MIT 代码与 LGPL 数据之间没有再分发关系。将来如果要随 soup-ime 安装包一起分发中文词库，必须单独遵守 LGPL-3.0（提供许可证与对应源码、允许替换），或改用许可证更宽松的方案 |
-| 鼠须管 Squirrel 的 `SharedSupport`（opencc、essay 等数据文件） | 各自许可（Squirrel 应用本体为 GPL-3.0，但 soup-ime 不使用它的代码，只读取数据文件） | 同上：只读引用，不复制 |
+| librime（Rime 输入法引擎） | BSD-3-Clause | 运行时 `dlopen`。macOS 目前只读加载鼠须管自带的 `librime.1.dylib`（**只用这个动态库，不读鼠须管的任何方案或数据文件**；soup-ime 的 `default.yaml`、方案和词典全部自带）；Linux 用系统的 `librime.so`。soup-ime 不静态链接、不复制它。将来若随 app 一起打包 librime，需要附带其许可证 |
 
 ## Rust 依赖（编译进二进制）
 
