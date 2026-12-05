@@ -1,0 +1,4 @@
+# 日文方案（gkovacs/rime-japanese，schema_id: japanese）：使用统一标点的日文变体
+patch:
+  punctuator/half_shape:
+    __include: soup_punctuation:/half_shape_ja

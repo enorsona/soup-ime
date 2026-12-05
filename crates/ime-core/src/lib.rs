@@ -1,0 +1,18 @@
+//! soup-ime 共享内核。
+//!
+//! 所有平台壳（Wayland / IMK / TSF / iOS 键盘扩展）只负责收按键、提交文字、贴位图；
+//! 按键语义、方案切换、候选状态和延迟统计都在这里实现一次。
+
+pub mod config;
+pub mod engine;
+pub mod key;
+pub mod latency;
+pub mod rime;
+pub mod state;
+
+pub use config::{Config, Rgba, Theme};
+pub use engine::{Candidate, Engine, EngineStatus, Menu, MockEngine, Preedit, Snapshot};
+pub use key::{keysym, KeyEvent, Modifiers};
+pub use latency::{KeyTrace, LatencyRecorder, Stage};
+pub use rime::{RimeEngine, RimeError, RimeOptions, RimeRuntime};
+pub use state::{ImeState, Update};

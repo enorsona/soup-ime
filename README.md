@@ -1,0 +1,80 @@
+# soup-ime
+
+跨平台输入法：**Rust 共享内核 + 各平台原生薄壳**，后端是 [librime](https://github.com/rime/librime)。
+目标是在 Linux / macOS / Windows / iOS 上得到同一种手感：同一份 Rime 配置、同一套切换键和标点、同一个候选窗外观，
+中文、日文、英文都在一个输入法里切换，不再依赖系统在多个输入法之间来回切。
+
+## 架构
+
+```
+┌──────────────────────────── 共享 Rust 内核（只写一次）────────────────────────────┐
+│ ime-core   librime FFI（运行时加载） · 按键/预编辑/候选状态机 · 配置 · 延迟打点       │
+│ ime-render 候选窗布局 + CPU 渲染（tiny-skia + cosmic-text）→ 预乘 RGBA/BGRA 位图     │
+│ ime-ffi    C ABI（soup_ime.h），给非 Rust 的平台壳用                                 │
+└──────────────────────────────────────────────────────────────────────────────────┘
+        │ Rust 直接调用                 │ C ABI
+┌───────┴─────────┐  ┌───────────────┴──┐  ┌──────────────────┐  ┌──────────────────┐
+│ Linux           │  │ macOS            │  │ Windows          │  │ iOS              │
+│ ime-wayland     │  │ InputMethodKit   │  │ TSF COM DLL      │  │ 键盘扩展          │
+│ input-method-v2 │  │ Swift 薄壳        │  │ + 独立候选窗进程   │  │ （最后做）         │
+└─────────────────┘  └──────────────────┘  └──────────────────┘  └──────────────────┘
+```
+
+- **内核决定一切手感**：方案切换、标点、候选排版、主题都在内核和 `rime/` 里，平台壳只负责收按键、提交文字、贴位图。
+- **CPU 渲染而不是 GPUI**：iOS 键盘扩展内存很紧、Windows 的 TSF DLL 会被注入每个进程，GPU 框架都不合适；一个候选窗用 CPU 画足够快（见下方延迟数据）。
+- **librime 运行时加载**：用 `libloading` + `rime_get_api`，不需要 librime 头文件；macOS 上直接只读复用鼠须管自带的 `librime.1.dylib`。
+- **延迟从第一天就打点**：`key→engine`、`key→preedit`、`key→candidates` 三段，p50/p95/max。
+
+### Linux：为什么能比 fcitx5 / ibus 快
+
+一个进程、一个 calloop 事件循环；按键 → librime → 预编辑/候选 → 画候选窗在同一个回调里同步完成，不经过 D-Bus，没有独立面板进程。
+候选窗画在 `zwp_input_popup_surface_v2` 上，由 Hyprland 按光标位置摆放。控制面（状态、切方案、延迟统计）走 Unix socket，不在热路径上，dux 状态栏插件可以从这里读中/英状态。
+注意：不要全局设置 `GTK_IM_MODULE` / `QT_IM_MODULE`，让应用走 `text-input-v3`；Chromium/Electron 需要 `--enable-wayland-ime`。
+
+## 目录
+
+| 路径 | 内容 | 状态 |
+|---|---|---|
+| `crates/ime-core` | librime 绑定、状态机、配置、延迟 | ✅ 可用，macOS 上端到端测试通过 |
+| `crates/ime-render` | 候选窗渲染器，`examples/render_sample.rs` 输出 PNG | ✅ 可用 |
+| `crates/ime-ffi` | C ABI + `include/soup_ime.h` | ✅ 可用 |
+| `crates/soup-cli` | 终端里驱动内核，调试/测延迟 | ✅ 可用 |
+| `crates/ime-wayland` | Linux 守护进程（仅在 Linux 上编译真实实现） | 🚧 骨架：可编译，未在 Hyprland 上实测 |
+| `platform/macos` | IMK app bundle + `build.sh` | 🚧 骨架：可构建，未安装实测 |
+| `platform/windows` | TSF 计划 | 📝 README |
+| `platform/ios` | 键盘扩展计划 | 📝 README |
+| `rime/` | 四端共享 Rime 配置（中/日/英切换、统一标点） | ✅ 起步版 |
+
+## 路线图
+
+1. **Linux + macOS**（当前）：Linux 解决 dux/Hyprland 下候选框延迟；macOS 解决切换别扭（系统里只留一个输入源）。
+   - Linux：xkbcommon 键位映射、按键重复、密码框自动英文、双缓冲 shm 池、fractional scale、Hyprland 实测与延迟对比 fcitx5。
+   - macOS：安装实测、Option+Shift 映射到 Rime 切换键、菜单图标、多显示器坐标。
+2. **Windows**：TSF COM DLL + 独立候选窗进程（参考小狼毫），共用 `ime-ffi`。
+3. **iOS**：键盘扩展（参考仓输入法），在内存上限内跑 librime + CPU 渲染。
+
+## 构建
+
+前置：Rust（rustup stable）。运行时需要 librime：macOS 装了鼠须管即可；Linux 装 `librime`（`/usr/share/rime-data` 提供基础方案）。
+
+```bash
+cargo build --workspace
+cargo test  --workspace          # 找不到 librime 时端到端测试会打印 SKIP 并跳过
+
+# 渲染示例候选窗
+cargo run -p ime-render --example render_sample -- target/candidates.png
+
+# 终端里打字（项目内沙盒 ./sandbox/rime-user，不碰 ~/Library/Rime）
+cargo run -p soup-cli -- 'nihao{space}zhongwen{1}[' --bench 200
+cargo run -p soup-cli -- --mock nihao{space}   # 不加载 librime
+
+# macOS 输入法 bundle（只构建不安装）
+platform/macos/build.sh
+
+# Linux 守护进程（在 Hyprland 下）
+cargo run -p ime-wayland --release
+echo status | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/soup-ime.sock
+```
+
+环境变量：`SOUP_RIME_LIB`（librime 路径）、`SOUP_RIME_SHARED`（测试用共享数据目录）。
+配置文件 `soup-ime.toml`（macOS：`~/Library/Application Support/SoupIME/`，Linux：`~/.config/soup-ime/`），字段见 `crates/ime-core/src/config.rs`。

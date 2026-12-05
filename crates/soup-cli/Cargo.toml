@@ -1,0 +1,13 @@
+[package]
+name = "soup-cli"
+description = "在终端里驱动 soup-ime 内核（librime 或 mock），用于调试和测延迟"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "soup-cli"
+path = "src/main.rs"
+
+[dependencies]
+ime-core.workspace = true

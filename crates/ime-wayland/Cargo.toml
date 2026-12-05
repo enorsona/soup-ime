@@ -1,0 +1,21 @@
+[package]
+name = "ime-wayland"
+description = "soup-ime Linux 薄壳：input-method-v2 独立守护进程（Hyprland / wlroots / KDE）"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "soup-ime-wayland"
+path = "src/main.rs"
+
+[dependencies]
+ime-core.workspace = true
+ime-render.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+wayland-client = "0.31"
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+calloop = "0.14"
+calloop-wayland-source = "0.4"
+tempfile = "3"

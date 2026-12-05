@@ -1,0 +1,4 @@
+# 中文方案：使用统一标点
+patch:
+  punctuator/half_shape:
+    __include: soup_punctuation:/half_shape
