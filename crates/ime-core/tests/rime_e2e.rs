@@ -440,3 +440,129 @@ fn t9_end_to_end() {
     ));
     assert_eq!(ime.engine().status().schema_id, "soup_pinyin");
 }
+
+fn commit_digit<E: Engine>(ime: &mut ImeState<E>, d: char) -> Option<String> {
+    let (u, _) = ime.on_key(KeyEvent::from_char(d).unwrap());
+    u.commit
+}
+
+/// 中文 / 日文模式里的英文单词候选（SCOWL）、简拼补全（gong'n → 功能）、第 5 位指名符号。
+#[test]
+fn english_completion_and_named_symbols() {
+    let _g = serial();
+    let Some(rt) = runtime() else { return };
+    let mut ime = ImeState::new(RimeEngine::new(rt).unwrap());
+    assert!(ime.engine_mut().select_schema("soup_pinyin"));
+
+    // 英文：拼音拼不成像样的词时英文靠前；上屏的就是单词本身
+    typ(&mut ime, "hello");
+    let c = texts(&ime);
+    let pos = c
+        .iter()
+        .position(|t| t == "hello")
+        .unwrap_or_else(|| panic!("hello → {c:?}"));
+    assert!(pos < 3, "hello rank {pos}: {c:?}");
+    assert_eq!(
+        commit_digit(&mut ime, char::from(b'1' + pos as u8)).as_deref(),
+        Some("hello")
+    );
+    // 好的母语候选不被英文抢首位
+    for (input, want) in [("nihao", "你好"), ("women", "我们"), ("shi", "是")] {
+        typ(&mut ime, input);
+        assert_eq!(texts(&ime)[0], want, "{input}");
+        ime.on_key(KeyEvent::press(keysym::ESCAPE));
+    }
+    typ(&mut ime, "women");
+    assert!(
+        texts(&ime).iter().any(|t| t == "women"),
+        "english women offered"
+    );
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+    // 前缀补全（≥5 个字母）与大小写 / 撇号
+    typ(&mut ime, "compu");
+    assert!(
+        texts(&ime).iter().any(|t| t == "computer"),
+        "{:?}",
+        texts(&ime)
+    );
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+    typ(&mut ime, "dont");
+    assert!(
+        texts(&ime).iter().any(|t| t == "don't"),
+        "{:?}",
+        texts(&ime)
+    );
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+
+    // 简拼：n 不再是叹词「嗯」的完整音节，gong'n → 功能 而不是 共嗯
+    typ(&mut ime, "gong'n");
+    let c = texts(&ime);
+    assert_eq!(c[0], "功能", "gong'n → {c:?}");
+    assert!(!c.iter().any(|t| t == "共嗯"), "{c:?}");
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+
+    // 指名符号固定在第 5 位；按 5 上屏符号，按 6 选的是 Rime 原来的第 5 个
+    typ(&mut ime, "youjiantou");
+    let c = texts(&ime);
+    assert_eq!(c[4], "→", "{c:?}");
+    let sixth = c[5].clone();
+    assert_eq!(commit_digit(&mut ime, '5').as_deref(), Some("→"));
+    assert!(ime.current().preedit.is_none() && ime.current().menu.is_empty());
+    typ(&mut ime, "youjiantou");
+    // 右键 只覆盖 you jian，选中后剩下 tou 继续在预编辑里
+    ime.on_key(KeyEvent::from_char('6').unwrap());
+    let pre = ime
+        .current()
+        .preedit
+        .clone()
+        .map(|p| p.text)
+        .unwrap_or_default();
+    assert!(
+        pre.starts_with(&sixth),
+        "6 should pick Rime's 5th ({sixth}), preedit {pre}"
+    );
+    // 预编辑里已有选好的汉字时不插符号（选符号会丢掉前面的字）
+    ime.on_key(KeyEvent::press(keysym::BACKSPACE));
+    ime.on_key(KeyEvent::press(keysym::BACKSPACE));
+    ime.on_key(KeyEvent::press(keysym::BACKSPACE));
+    typ(&mut ime, "yuedengyu");
+    assert!(!texts(&ime).iter().any(|t| t == "≈"), "{:?}", texts(&ime));
+    ime.reset();
+    typ(&mut ime, "yuedengyu");
+    assert_eq!(
+        texts(&ime)[4],
+        "≈",
+        "{:?} {:?}",
+        texts(&ime),
+        ime.current().preedit
+    );
+    // 翻页后不再插入
+    ime.on_key(KeyEvent::from_char('=').unwrap());
+    assert!(!texts(&ime).iter().any(|t| t == "≈"), "{:?}", texts(&ime));
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+    typ(&mut ime, "nihao");
+    assert!(!texts(&ime).iter().any(|t| t == "→"));
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+
+    if japanese_available() {
+        assert!(ime.engine_mut().select_schema("soup_japanese"));
+        typ(&mut ime, "yajirushi");
+        assert_eq!(texts(&ime)[4], "→", "{:?}", texts(&ime));
+        assert_eq!(commit_digit(&mut ime, '5').as_deref(), Some("→"));
+        typ(&mut ime, "nihongo");
+        assert_eq!(texts(&ime)[0], "日本語");
+        ime.on_key(KeyEvent::press(keysym::ESCAPE));
+        typ(&mut ime, "hello");
+        assert_eq!(texts(&ime)[0], "hello", "{:?}", texts(&ime));
+        ime.on_key(KeyEvent::press(keysym::ESCAPE));
+        // 4 个字母以内不做英文前缀补全（desu 不出 desultory）
+        typ(&mut ime, "desu");
+        assert!(
+            !texts(&ime).iter().any(|t| t.starts_with("desu")),
+            "{:?}",
+            texts(&ime)
+        );
+        ime.on_key(KeyEvent::press(keysym::ESCAPE));
+        assert!(ime.engine_mut().select_schema("soup_pinyin"));
+    }
+}

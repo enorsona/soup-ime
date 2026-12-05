@@ -17,7 +17,10 @@ cp "$ROOT"/rime/*.yaml "$APP/Contents/Resources/rime/"
 for d in "$ROOT"/data/*/; do
   name="$(basename "$d")"
   mkdir -p "$APP/Contents/Resources/rime/data/$name"
-  cp "$d"*.yaml "$d"LICENSE* "$d"NOTICE.md "$APP/Contents/Resources/rime/data/$name/"
+  # data/symbols 没有 yaml（符号表编进二进制），只带许可证与说明
+  for f in "$d"*.yaml "$d"LICENSE* "$d"NOTICE.md; do
+    [ -e "$f" ] && cp "$f" "$APP/Contents/Resources/rime/data/$name/"
+  done
 done
 cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY.md" "$APP/Contents/Resources/"
 

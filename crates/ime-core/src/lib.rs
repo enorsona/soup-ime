@@ -9,6 +9,7 @@ pub mod key;
 pub mod latency;
 pub mod rime;
 pub mod state;
+pub mod symbols;
 pub mod t9;
 
 pub use config::{Config, Rgba, Theme};

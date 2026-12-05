@@ -1,0 +1,48 @@
+# soup-ime 英文词典的辅助方案（原创，MIT）。不出现在方案选单里：只用来给 soup_english 词典编译 prism，
+# 拼音 / 日文方案通过 `table_translator@english` 引用这本词典，在候选里给出英文单词（精确 + 前缀补全）。
+# 词典 data/english/soup_english.dict.yaml 由 SCOWL 生成（见 data/english/NOTICE.md）。
+# encoding: utf-8
+
+schema:
+  schema_id: soup_english
+  name: English words
+  version: "0.1"
+  author:
+    - soup-ime contributors
+  description: |
+    英文单词候选（供 soup_pinyin / soup_japanese 引用）。
+
+engine:
+  processors:
+    - speller
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - abc_segmentor
+    - fallback_segmentor
+  translators:
+    - table_translator
+
+# 编码就是单词本身；前缀补全只从第 5 个字母起（下面的 derive 让单词的 5…15 字母前缀也能查到它）。
+# 不用 Rime 自带的 enable_completion：它从 1 个字母起就补全，罗马字/拼音和英文前缀撞得太多（a → am an as…、desu → desultory）。
+speller:
+  alphabet: "abcdefghijklmnopqrstuvwxyz"
+  algebra:
+    - derive/^([a-z]{5})[a-z]+$/$1/
+    - derive/^([a-z]{6})[a-z]+$/$1/
+    - derive/^([a-z]{7})[a-z]+$/$1/
+    - derive/^([a-z]{8})[a-z]+$/$1/
+    - derive/^([a-z]{9})[a-z]+$/$1/
+    - derive/^([a-z]{10})[a-z]+$/$1/
+    - derive/^([a-z]{11})[a-z]+$/$1/
+    - derive/^([a-z]{12})[a-z]+$/$1/
+    - derive/^([a-z]{13})[a-z]+$/$1/
+    - derive/^([a-z]{14})[a-z]+$/$1/
+    - derive/^([a-z]{15})[a-z]+$/$1/
+
+translator:
+  dictionary: soup_english
+  enable_completion: false
+  enable_sentence: false
+  enable_user_dict: false

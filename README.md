@@ -44,9 +44,11 @@
 | `platform/windows` | TSF 计划 | 📝 README |
 | `platform/ios` | 键盘扩展计划 | 📝 README |
 | `rime/` | 四端共享 Rime 配置：自带 `default.yaml`，原创方案 `soup_pinyin`（全拼，默认）、`soup_japanese`、`soup_t9`（九宫格），统一标点 | ✅ 全拼、日文、九宫格端到端测试通过 |
-| `crates/soup-dictgen` + `scripts/gen-*-dict.sh` | 生成日文词典（Mozc）和全拼词典（jieba + pinyin-data，全是 MIT），固定 commit + sha256 | ✅ |
+| `crates/soup-dictgen` + `scripts/gen-*.sh` | 生成日文词典（Mozc）、全拼词典（jieba + pinyin-data，全是 MIT）、英文词典（SCOWL）、指名符号表（CLDR + Mozc），固定 commit + sha256 | ✅ |
 | `data/japanese/` | 生成好的日文词典 + 许可证/来源说明 | ✅ 33 MB |
 | `data/pinyin/` | 生成好的全拼词典（49.4 万条）+ 许可证/来源说明 | ✅ 14.7 MB |
+| `data/english/` | 英文单词词典（SCOWL 10–60 级，8.9 万词）+ 许可证/来源说明 | ✅ 2.0 MB |
+| `data/symbols/` | 指名符号表（编进 ime-core）+ 许可证/来源说明 | ✅ 49 KB |
 | `eval/` | 全拼 / 九宫格评测集（155 条）与结果 | ✅ |
 
 ## 许可
@@ -54,8 +56,11 @@
 - 代码、`rime/` 下的方案与配置、词典生成器：**MIT**（`LICENSE`，Copyright (c) 2026 Syllaris）。
 - `data/japanese/soup_japanese.dict.yaml`：Mozc 开源词典的衍生物，随带 BSD-3-Clause / IPAdic（NAIST·ICOT）/ 冲绳词典（公共领域）声明，**再分发必须附带 `data/japanese/LICENSE.mozc`**，详见 `data/japanese/NOTICE.md`。
 - `data/pinyin/soup_pinyin.dict.yaml`：由 jieba（MIT）+ mozillazg/pinyin-data（MIT，读音取自 Unicode Unihan）+ mozillazg/phrase-pinyin-data（MIT）生成，三份许可证原文都随带。
+- `data/english/soup_english.dict.yaml`：SCOWL 衍生物（宽松许可，原文 `data/english/LICENSE.scowl`）。
+- `data/symbols/soup_symbols.tsv`：Unicode CLDR zh 注释（Unicode License V3）+ Mozc `symbol.tsv`（BSD-3）+ 本项目补充（MIT），原文在 `data/symbols/`。
 - **不含任何 copyleft 内容**：不再使用朙月拼音 / rime-prelude（LGPL-3.0）；CC-CEDICT、Zdic 等 CC BY-SA 来源有意排除（见 `data/pinyin/NOTICE.md`）。
-- macOS app 自带官方 release 的 librime 1.18.0（BSD-3-Clause，静态链接的 Boost / LevelDB / yaml-cpp / spdlog / OpenCC / marisa-trie（选 BSD-2）等也都是宽松许可，原文在 `third_party/librime-macos/`）。不再依赖鼠须管，也不读它的任何文件。- 完整清单见 `THIRD_PARTY.md`。
+- macOS app 自带官方 release 的 librime 1.18.0（BSD-3-Clause，静态链接的 Boost / LevelDB / yaml-cpp / spdlog / OpenCC / marisa-trie（选 BSD-2）等也都是宽松许可，原文在 `third_party/librime-macos/`）。不再依赖鼠须管，也不读它的任何文件。
+- 完整清单见 `THIRD_PARTY.md`。
 
 ## 路线图
 
@@ -115,7 +120,9 @@ soup-ime 每次启动会把 `rime/` 和 `data/*/` 同步到 Rime 用户目录：
 3. 系统设置 → 键盘 → 输入法 → 编辑… → “+” → 简体中文 → **Soup 输入法** → 添加。
 4. 首次切到它时会在后台部署 Rime（编译全拼词库几秒、日文词库约 5–10 秒），期间按键直接交给应用。
 
-按键：数字/空格选词；有候选时翻页：中文模式下按 US/ABC 布局解释物理键，`-` 上一页、`=` 或 `+` 下一页（JIS 键盘上 0 右边第二颗是 '=' 的位置）；日文模式按 JIS 布局解释（键帽上的 '-' '^' 等与 JIS 一致，`-` 是长音不翻页，有候选时用 `=` / `+` / `^` / `~` 下一页）。Esc 取消；单击 Shift 切中英；`Ctrl+Shift+Space` 或 **Option+Shift**（只按这两个修饰键，松开时切换，中间按过别的键则不切换）在全拼和日文之间切换；`Ctrl+Shift+T` 进入九宫格。全拼关闭自动纠错。全拼无声调，ü 写 `v`（nv、lv），支持整句、`nh`→你好 这样的首字母简拼和用户词频学习。
+按键：数字/空格选词；有候选时翻页：中文模式下按 US/ABC 布局解释物理键，`-` 上一页、`=` 或 `+` 下一页（JIS 键盘上 0 右边第二颗是 '=' 的位置）；日文模式按 JIS 布局解释（键帽上的 '-' '^' 等与 JIS 一致，`-` 是长音不翻页，有候选时用 `=` / `+` / `^` / `~` 下一页）。Esc 取消；单击 Shift 切中英；`Ctrl+Shift+Space` 或 **Option+Shift**（只按这两个修饰键，松开时切换，中间按过别的键则不切换）在全拼和日文之间切换；`Ctrl+Shift+T` 进入九宫格。全拼关闭自动纠错。全拼无声调，ü 写 `v`（nv、lv），支持整句、`nh`→你好、`gong'n`→功能 这样的简拼（n/ng/m 不再当叹词「嗯」的完整音节）和用户词频学习。
+中文 / 日文模式下直接打英文单词会给英文候选（SCOWL 词表；拼音拼不成像样的词时英文靠前，好的中文/日文候选不会被抢首位；≥5 个字母给前缀补全，如 compu → computer）。
+输入串拼出符号名时（`youjiantou` 右箭头、`yuedengyu` 约等于、日文 `yajirushi` やじるし），第 5 个候选固定是该符号（→ ≈ →），按 5 上屏。
 日志：`~/Library/Logs/SoupIME/soup-ime.log`（启动/错误）、`latency.log`（每键一行，每 200 键一段 p50/p95 统计）、Rime 自身日志。
 Rime 用户目录：`~/Library/Application Support/SoupIME/rime`（不碰 `~/Library/Rime` 和鼠须管）。
 

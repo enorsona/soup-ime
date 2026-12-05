@@ -8,6 +8,8 @@ schema:
   version: "0.1"
   author:
     - soup-ime contributors
+  dependencies:
+    - soup_english
   description: |
     全拼，无声调，ü 用 v（nv、lv）。支持整句输入、首字母简拼（nh → 你好）、用户词频学习。
 
@@ -35,6 +37,7 @@ engine:
   translators:
     - punct_translator
     - script_translator
+    - table_translator@english   # 英文单词候选（排在母语好候选之后，见下方 english:）
   filters:
     - uniquifier
 
@@ -71,6 +74,15 @@ encoder:
       formula: "AaBaCaCb"
     - length_in_range: [4, 10]
       formula: "AaBaYaZa"
+
+# 英文单词候选：词典 soup_english（SCOWL）。编码就是单词；输入 ≥5 个字母时也给前缀补全。
+# initial_quality 压低，让好的母语候选（词语、整句）留在前面；输入串本身拼不出像样的母语时（hello、computer），英文会靠前。
+english:
+  dictionary: soup_english
+  enable_completion: false     # 前缀补全由 soup_english 的拼写规则提供（≥5 个字母才补全）
+  enable_sentence: false
+  enable_user_dict: false
+  initial_quality: 1
 
 punctuator:
   half_shape:
