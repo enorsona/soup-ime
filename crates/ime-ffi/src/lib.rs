@@ -1,6 +1,9 @@
 //! C ABI，签名见 `include/soup_ime.h`。
 
-use ime_core::{Config, Engine, ImeState, KeyEvent, KeyTrace, MockEngine, Modifiers, RimeEngine, RimeOptions, Snapshot, Stage};
+use ime_core::{
+    Config, Engine, ImeState, KeyEvent, KeyTrace, MockEngine, Modifiers, RimeEngine, RimeOptions,
+    Snapshot, Stage,
+};
 use ime_render::{to_bgra, CandidateView, Renderer};
 use std::cell::RefCell;
 use std::ffi::{c_char, CStr, CString};
@@ -38,7 +41,9 @@ fn set_error(e: impl ToString) {
 }
 
 fn to_c(s: &str) -> *mut c_char {
-    CString::new(s.replace('\0', "")).map(CString::into_raw).unwrap_or(std::ptr::null_mut())
+    CString::new(s.replace('\0', ""))
+        .map(CString::into_raw)
+        .unwrap_or(std::ptr::null_mut())
 }
 
 impl SoupEngine {
@@ -51,9 +56,16 @@ impl SoupEngine {
         if let Some(t) = self.trace.take() {
             self.ime.latency.record(t);
             self.keys_since_report += 1;
-            let us = |s: Stage| t.get(s).map(|d| d.as_micros().to_string()).unwrap_or_else(|| "-".into());
+            let us = |s: Stage| {
+                t.get(s)
+                    .map(|d| d.as_micros().to_string())
+                    .unwrap_or_else(|| "-".into())
+            };
             if let Some(log) = &mut self.latency_log {
-                let ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+                let ms = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_millis())
+                    .unwrap_or(0);
                 let _ = writeln!(
                     log,
                     "{ms}\t{:#06x}\t{}\t{}\t{}",
@@ -63,7 +75,11 @@ impl SoupEngine {
                     us(Stage::CandidatesPresented)
                 );
             }
-            let every = if self.report_every > 0 { self.report_every } else { 200 };
+            let every = if self.report_every > 0 {
+                self.report_every
+            } else {
+                200
+            };
             if self.keys_since_report >= every {
                 self.keys_since_report = 0;
                 let report = self.ime.latency.report();
@@ -84,7 +100,10 @@ impl SoupEngine {
 /// # Safety
 /// `config_path` 为 NULL 或有效 C 字符串。
 #[no_mangle]
-pub unsafe extern "C" fn soup_engine_new(config_path: *const c_char, use_mock: bool) -> *mut SoupEngine {
+pub unsafe extern "C" fn soup_engine_new(
+    config_path: *const c_char,
+    use_mock: bool,
+) -> *mut SoupEngine {
     let config = if config_path.is_null() {
         Config::load_default()
     } else {
@@ -136,19 +155,39 @@ pub unsafe extern "C" fn soup_engine_free(engine: *mut SoupEngine) {
 
 #[no_mangle]
 pub extern "C" fn soup_last_error() -> *mut c_char {
-    LAST_ERROR.with(|l| l.borrow().as_deref().map(to_c).unwrap_or(std::ptr::null_mut()))
+    LAST_ERROR.with(|l| {
+        l.borrow()
+            .as_deref()
+            .map(to_c)
+            .unwrap_or(std::ptr::null_mut())
+    })
+}
+
+/// 实际加载的 librime 的描述（版本 + 路径），如 "librime 1.18.0 from /…/SoupIME.app/Contents/Frameworks/librime.1.dylib"。
+/// 运行时还没初始化（或用的是 mock）时返回 NULL。用 `soup_string_free` 释放。
+#[no_mangle]
+pub extern "C" fn soup_rime_describe() -> *mut c_char {
+    ime_core::RimeRuntime::current()
+        .map(|rt| to_c(&rt.describe()))
+        .unwrap_or(std::ptr::null_mut())
 }
 
 /// # Safety
 /// `engine` 有效。
 #[no_mangle]
-pub unsafe extern "C" fn soup_engine_process_key(engine: *mut SoupEngine, keysym: u32, modifiers: u32) -> bool {
+pub unsafe extern "C" fn soup_engine_process_key(
+    engine: *mut SoupEngine,
+    keysym: u32,
+    modifiers: u32,
+) -> bool {
     let e = &mut *engine;
     e.flush_trace();
     e.last_keysym = keysym;
     let (u, trace) = e.ime.on_key(KeyEvent::with(keysym, Modifiers(modifiers)));
     if let Some(c) = u.commit {
-        e.pending_commit.get_or_insert_with(String::new).push_str(&c);
+        e.pending_commit
+            .get_or_insert_with(String::new)
+            .push_str(&c);
     }
     e.trace = Some(trace);
     u.handled
@@ -157,7 +196,10 @@ pub unsafe extern "C" fn soup_engine_process_key(engine: *mut SoupEngine, keysym
 /// # Safety
 /// `engine` 有效，`path` 为 NULL（关闭）或有效 C 字符串。
 #[no_mangle]
-pub unsafe extern "C" fn soup_engine_set_latency_log(engine: *mut SoupEngine, path: *const c_char) -> bool {
+pub unsafe extern "C" fn soup_engine_set_latency_log(
+    engine: *mut SoupEngine,
+    path: *const c_char,
+) -> bool {
     let e = &mut *engine;
     if path.is_null() {
         e.latency_log = None;
@@ -181,7 +223,10 @@ pub unsafe extern "C" fn soup_engine_set_latency_log(engine: *mut SoupEngine, pa
 /// # Safety
 /// 两个参数都是有效 C 字符串。
 #[no_mangle]
-pub unsafe extern "C" fn soup_install_shared_config(src_dir: *const c_char, user_dir: *const c_char) -> i32 {
+pub unsafe extern "C" fn soup_install_shared_config(
+    src_dir: *const c_char,
+    user_dir: *const c_char,
+) -> i32 {
     let s = CStr::from_ptr(src_dir).to_string_lossy().into_owned();
     let d = CStr::from_ptr(user_dir).to_string_lossy().into_owned();
     match ime_core::install_shared_config(Path::new(&s), Path::new(&d)) {
@@ -206,13 +251,20 @@ pub unsafe extern "C" fn soup_engine_reset(engine: *mut SoupEngine) {
 /// `engine` 有效。
 #[no_mangle]
 pub unsafe extern "C" fn soup_engine_take_commit(engine: *mut SoupEngine) -> *mut c_char {
-    (*engine).pending_commit.take().map(|s| to_c(&s)).unwrap_or(std::ptr::null_mut())
+    (*engine)
+        .pending_commit
+        .take()
+        .map(|s| to_c(&s))
+        .unwrap_or(std::ptr::null_mut())
 }
 
 /// # Safety
 /// `engine` 有效；`cursor_bytes` 可为 NULL。
 #[no_mangle]
-pub unsafe extern "C" fn soup_engine_preedit(engine: *const SoupEngine, cursor_bytes: *mut u32) -> *mut c_char {
+pub unsafe extern "C" fn soup_engine_preedit(
+    engine: *const SoupEngine,
+    cursor_bytes: *mut u32,
+) -> *mut c_char {
     match &(*engine).snapshot().preedit {
         Some(p) => {
             if !cursor_bytes.is_null() {
@@ -234,8 +286,17 @@ pub unsafe extern "C" fn soup_engine_candidate_count(engine: *const SoupEngine) 
 /// # Safety
 /// `engine` 有效。
 #[no_mangle]
-pub unsafe extern "C" fn soup_engine_candidate_text(engine: *const SoupEngine, index: u32) -> *mut c_char {
-    (*engine).snapshot().menu.candidates.get(index as usize).map(|c| to_c(&c.text)).unwrap_or(std::ptr::null_mut())
+pub unsafe extern "C" fn soup_engine_candidate_text(
+    engine: *const SoupEngine,
+    index: u32,
+) -> *mut c_char {
+    (*engine)
+        .snapshot()
+        .menu
+        .candidates
+        .get(index as usize)
+        .map(|c| to_c(&c.text))
+        .unwrap_or(std::ptr::null_mut())
 }
 
 /// # Safety
@@ -255,7 +316,12 @@ pub unsafe extern "C" fn soup_engine_ascii_mode(engine: *const SoupEngine) -> bo
 /// # Safety
 /// `engine` 有效，`width`/`height` 非空。
 #[no_mangle]
-pub unsafe extern "C" fn soup_engine_render_bgra(engine: *mut SoupEngine, scale: f32, width: *mut u32, height: *mut u32) -> *mut u8 {
+pub unsafe extern "C" fn soup_engine_render_bgra(
+    engine: *mut SoupEngine,
+    scale: f32,
+    width: *mut u32,
+    height: *mut u32,
+) -> *mut u8 {
     let e = &mut *engine;
     let snap = e.ime.current().clone();
     let view = CandidateView::from_snapshot(&snap);
@@ -350,7 +416,8 @@ mod tests {
             assert_eq!(CStr::from_ptr(c).to_str().unwrap(), "你好");
             soup_string_free(c);
             assert!(soup_engine_take_commit(e).is_null());
-            let log = std::env::temp_dir().join(format!("soup-ime-test-{}.log", std::process::id()));
+            let log =
+                std::env::temp_dir().join(format!("soup-ime-test-{}.log", std::process::id()));
             let lp = CString::new(log.to_string_lossy().as_bytes()).unwrap();
             assert!(soup_engine_set_latency_log(e, lp.as_ptr()));
             assert!(soup_engine_process_key(e, b'n' as u32, 0));

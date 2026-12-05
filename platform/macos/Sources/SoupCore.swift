@@ -25,6 +25,10 @@ final class SoupCore {
             if !soup_engine_set_latency_log(e, Self.logDir.appendingPathComponent("latency.log").path) {
                 Log.error("open latency log")
             }
+            if let d = soup_rime_describe() {
+                Log.write(String(cString: d))
+                soup_string_free(d)
+            }
             let ms = Int(Date().timeIntervalSince(t0) * 1000)
             DispatchQueue.main.async {
                 self.engine = e

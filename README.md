@@ -22,7 +22,7 @@
 
 - **内核决定一切手感**：方案切换、标点、候选排版、主题都在内核和 `rime/` 里，平台壳只负责收按键、提交文字、贴位图。
 - **CPU 渲染而不是 GPUI**：iOS 键盘扩展内存很紧、Windows 的 TSF DLL 会被注入每个进程，GPU 框架都不合适；一个候选窗用 CPU 画足够快（见下方延迟数据）。
-- **librime 运行时加载**：用 `libloading` + `rime_get_api`，不需要 librime 头文件；macOS 上直接只读复用鼠须管自带的 `librime.1.dylib`。
+- **librime 运行时加载**：用 `libloading` + `rime_get_api`，不需要 librime 头文件。macOS 上 app 自带官方 release 的 librime（`Contents/Frameworks/librime.1.dylib`，固定 1.18.0 + sha256，见 `scripts/fetch-librime-macos.sh`），**不依赖鼠须管**；开发时可用环境变量 `SOUP_RIME_LIB` 或 `[rime] library` 覆盖。
 - **延迟从第一天就打点**：`key→engine`、`key→preedit`、`key→candidates` 三段，p50/p95/max。
 
 ### Linux：为什么能比 fcitx5 / ibus 快
@@ -55,7 +55,7 @@
 - `data/japanese/soup_japanese.dict.yaml`：Mozc 开源词典的衍生物，随带 BSD-3-Clause / IPAdic（NAIST·ICOT）/ 冲绳词典（公共领域）声明，**再分发必须附带 `data/japanese/LICENSE.mozc`**，详见 `data/japanese/NOTICE.md`。
 - `data/pinyin/soup_pinyin.dict.yaml`：由 jieba（MIT）+ mozillazg/pinyin-data（MIT，读音取自 Unicode Unihan）+ mozillazg/phrase-pinyin-data（MIT）生成，三份许可证原文都随带。
 - **不含任何 copyleft 内容**：不再使用朙月拼音 / rime-prelude（LGPL-3.0）；CC-CEDICT、Zdic 等 CC BY-SA 来源有意排除（见 `data/pinyin/NOTICE.md`）。
-- 运行时仍 `dlopen` librime（BSD-3-Clause）；macOS 目前只读加载鼠须管自带的 `librime.1.dylib`，但不读它的任何方案/词库数据。- 完整清单见 `THIRD_PARTY.md`。
+- macOS app 自带官方 release 的 librime 1.18.0（BSD-3-Clause，静态链接的 Boost / LevelDB / yaml-cpp / spdlog / OpenCC / marisa-trie（选 BSD-2）等也都是宽松许可，原文在 `third_party/librime-macos/`）。不再依赖鼠须管，也不读它的任何文件。- 完整清单见 `THIRD_PARTY.md`。
 
 ## 路线图
 
@@ -67,7 +67,7 @@
 
 ## 构建
 
-前置：Rust（rustup stable）。运行时需要 librime：macOS 装了鼠须管即可；Linux 装 `librime`（`/usr/share/rime-data` 提供基础方案）。
+前置：Rust（rustup stable）。macOS：`scripts/fetch-librime-macos.sh` 会下载并校验官方 librime（`build.sh` / `install.sh` 会自动调用），不需要 Homebrew 或鼠须管；Linux 装系统的 `librime`。
 
 ```bash
 cargo build --workspace

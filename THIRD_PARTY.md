@@ -18,11 +18,15 @@ soup-ime 自身代码为 MIT（见 `LICENSE`，Copyright (c) 2026 Syllaris）。
 - CC-CEDICT（CC BY-SA）、Zdic、mozillazg 仓库里的 `large_pinyin.txt` / `cc_cedict.txt` / `zdic.txt`（来自上述 CC BY-SA 来源）——只用两个仓库的 `pinyin.txt`。
 - 关于 jieba 词频语料：jieba 的 MIT 许可覆盖其代码与 `dict.txt` 文件本身，但上游没有公开 `dict.txt` 的语料出处（社区普遍认为来自人民日报等语料统计）。我们只取词语与词频这类事实性统计，不取任何文本；这是一个需要知晓的来源风险，见 `data/pinyin/NOTICE.md`。
 
+## librime 与它静态链接的依赖
+
+**随 macOS app 分发**（`platform/macos/vendor/` 里的下载缓存不进仓库，由 `scripts/fetch-librime-macos.sh` 获取并校验 sha256）。逐项许可见 `third_party/librime-macos/NOTICE.md`：librime BSD-3、Boost BSL-1.0、LevelDB BSD-3、yaml-cpp MIT、spdlog MIT、fmt MIT、OpenCC Apache-2.0、marisa-trie（BSD-2-Clause OR LGPL-2.1+，**选 BSD-2-Clause**）、darts-clone BSD-2、RapidJSON MIT。没有 copyleft。
+
 ## 运行时使用，不随仓库分发
 
 | 组件 | 许可 | 说明 |
 |---|---|---|
-| librime（Rime 输入法引擎） | BSD-3-Clause | 运行时 `dlopen`。macOS 目前只读加载鼠须管自带的 `librime.1.dylib`（**只用这个动态库，不读鼠须管的任何方案或数据文件**；soup-ime 的 `default.yaml`、方案和词典全部自带）；Linux 用系统的 `librime.so`。soup-ime 不静态链接、不复制它。将来若随 app 一起打包 librime，需要附带其许可证 |
+| librime（Rime 输入法引擎） | BSD-3-Clause | **macOS：随 app 打包**官方 release 1.18.0 的动态库（`SoupIME.app/Contents/Frameworks/librime.1.dylib`），已不再使用鼠须管的 librime。它静态链接了 Boost、LevelDB、yaml-cpp、spdlog/fmt、OpenCC、marisa-trie、darts-clone、RapidJSON，许可证原文在 `third_party/librime-macos/`（app 里是 `Resources/licenses/librime/`），清单和固定版本见该目录的 `NOTICE.md`。Linux / Windows：运行时 `dlopen` 系统的 `librime.so` / `rime.dll`，不随仓库分发 |
 
 ## Rust 依赖（编译进二进制）
 

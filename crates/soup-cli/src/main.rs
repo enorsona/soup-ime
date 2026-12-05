@@ -10,7 +10,10 @@
 //! 默认使用项目内沙盒 `./sandbox/rime-user`（把仓库 `rime/` 与 `data/*/` 的 yaml 安装进去），不碰 ~/Library/Rime。
 //! 沙盒里每次会先清掉 `*.custom.yaml` 和 `*.userdb`，保证结果可复现（真实用户目录里的 *.custom.yaml 永不覆盖，沙盒是例外）。
 
-use ime_core::{install_repo_config, keysym, t9, Engine, ImeState, KeyEvent, MockEngine, Modifiers, RimeEngine, RimeOptions};
+use ime_core::{
+    install_repo_config, keysym, repo_vendor_library, t9, Engine, ImeState, KeyEvent, MockEngine,
+    Modifiers, RimeEngine, RimeOptions,
+};
 use std::path::{Path, PathBuf};
 
 fn parse_keys(s: &str) -> Result<Vec<KeyEvent>, String> {
@@ -33,7 +36,10 @@ fn parse_keys(s: &str) -> Result<Vec<KeyEvent>, String> {
                 "pgdn" => keysym::PAGE_DOWN,
                 "shift" => {
                     out.push(KeyEvent::press(keysym::SHIFT_L));
-                    out.push(KeyEvent::with(keysym::SHIFT_L, Modifiers::SHIFT | Modifiers::RELEASE));
+                    out.push(KeyEvent::with(
+                        keysym::SHIFT_L,
+                        Modifiers::SHIFT | Modifiers::RELEASE,
+                    ));
                     continue;
                 }
                 n if n.chars().count() == 1 => n.chars().next().unwrap() as u32,
@@ -66,7 +72,12 @@ fn prepare_sandbox(user: &Path) -> std::io::Result<()> {
 }
 
 fn texts<E: Engine>(ime: &ImeState<E>) -> Vec<String> {
-    ime.current().menu.candidates.iter().map(|c| c.text.clone()).collect()
+    ime.current()
+        .menu
+        .candidates
+        .iter()
+        .map(|c| c.text.clone())
+        .collect()
 }
 
 fn type_str<E: Engine>(ime: &mut ImeState<E>, s: &str) {
@@ -86,7 +97,11 @@ fn run_t9<E: Engine>(ime: &mut ImeState<E>, digits: &str) {
     }
     let tail = t9::syllables_prefix(&digits[..digits.len().min(3)]);
     if !tail.is_empty() {
-        println!("  completions of first {} digit(s): {}", digits.len().min(3), tail.iter().take(16).copied().collect::<Vec<_>>().join(" "));
+        println!(
+            "  completions of first {} digit(s): {}",
+            digits.len().min(3),
+            tail.iter().take(16).copied().collect::<Vec<_>>().join(" ")
+        );
     }
     println!("segmentations (fewest syllables first):");
     for s in t9::segmentations(digits, 8) {
@@ -94,10 +109,22 @@ fn run_t9<E: Engine>(ime: &mut ImeState<E>, digits: &str) {
     }
     ime.on_key(KeyEvent::press(keysym::ESCAPE));
     type_str(ime, digits);
-    let pre = ime.current().preedit.as_ref().map(|p| p.text.clone()).unwrap_or_default();
+    let pre = ime
+        .current()
+        .preedit
+        .as_ref()
+        .map(|p| p.text.clone())
+        .unwrap_or_default();
     println!("rime preedit: {pre:?}");
     let c = texts(ime);
-    println!("top candidates: {}", c.iter().enumerate().map(|(i, t)| format!("{}.{t}", i + 1)).collect::<Vec<_>>().join(" "));
+    println!(
+        "top candidates: {}",
+        c.iter()
+            .enumerate()
+            .map(|(i, t)| format!("{}.{t}", i + 1))
+            .collect::<Vec<_>>()
+            .join(" ")
+    );
 }
 
 struct Case {
@@ -113,19 +140,33 @@ fn load_cases(path: &str) -> Vec<Case> {
         .filter(|l| !l.starts_with('#') && !l.trim().is_empty())
         .filter_map(|l| {
             let mut f = l.split('\t');
-            Some(Case { kind: f.next()?.chars().next()?, pinyin: f.next()?.to_string(), expected: f.next()?.to_string() })
+            Some(Case {
+                kind: f.next()?.chars().next()?,
+                pinyin: f.next()?.to_string(),
+                expected: f.next()?.to_string(),
+            })
         })
         .collect()
 }
 
-fn run_eval<E: Engine>(ime: &mut ImeState<E>, file: &str, t9_mode: bool, topn: usize, verbose: bool) {
+fn run_eval<E: Engine>(
+    ime: &mut ImeState<E>,
+    file: &str,
+    t9_mode: bool,
+    topn: usize,
+    verbose: bool,
+) {
     let cases = load_cases(file);
     // (kind) -> (n, top1, topn)
     let mut agg: std::collections::BTreeMap<char, (usize, usize, usize)> = Default::default();
     let mut bad: Vec<String> = Vec::new();
     for c in &cases {
         ime.on_key(KeyEvent::press(keysym::ESCAPE));
-        let input = if t9_mode { t9::to_digits(&c.pinyin).expect("letters only") } else { c.pinyin.clone() };
+        let input = if t9_mode {
+            t9::to_digits(&c.pinyin).expect("letters only")
+        } else {
+            c.pinyin.clone()
+        };
         type_str(ime, &input);
         let cands = texts(ime);
         let rank = cands.iter().position(|t| *t == c.expected);
@@ -143,8 +184,14 @@ fn run_eval<E: Engine>(ime: &mut ImeState<E>, file: &str, t9_mode: bool, topn: u
                 c.kind,
                 c.pinyin,
                 c.expected,
-                rank.map(|r| (r + 1).to_string()).unwrap_or_else(|| "miss".into()),
-                cands.iter().take(topn).cloned().collect::<Vec<_>>().join(" / ")
+                rank.map(|r| (r + 1).to_string())
+                    .unwrap_or_else(|| "miss".into()),
+                cands
+                    .iter()
+                    .take(topn)
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(" / ")
             ));
         } else if verbose {
             println!("  ok [{}] {} → {}", c.kind, c.pinyin, c.expected);
@@ -157,15 +204,32 @@ fn run_eval<E: Engine>(ime: &mut ImeState<E>, file: &str, t9_mode: bool, topn: u
         's' => "sentences",
         _ => "other",
     };
-    println!("== {} input ({}) — {} cases", if t9_mode { "T9" } else { "full pinyin" }, file, cases.len());
+    println!(
+        "== {} input ({}) — {} cases",
+        if t9_mode { "T9" } else { "full pinyin" },
+        file,
+        cases.len()
+    );
     let (mut n, mut a, mut b) = (0, 0, 0);
     for (k, (cn, t1, tn)) in &agg {
-        println!("  {:<16} n={:<3} top-1 {:>5.1}%  top-{topn} {:>5.1}%", name(*k), cn, 100.0 * *t1 as f64 / *cn as f64, 100.0 * *tn as f64 / *cn as f64);
+        println!(
+            "  {:<16} n={:<3} top-1 {:>5.1}%  top-{topn} {:>5.1}%",
+            name(*k),
+            cn,
+            100.0 * *t1 as f64 / *cn as f64,
+            100.0 * *tn as f64 / *cn as f64
+        );
         n += cn;
         a += t1;
         b += tn;
     }
-    println!("  {:<16} n={:<3} top-1 {:>5.1}%  top-{topn} {:>5.1}%", "ALL", n, 100.0 * a as f64 / n as f64, 100.0 * b as f64 / n as f64);
+    println!(
+        "  {:<16} n={:<3} top-1 {:>5.1}%  top-{topn} {:>5.1}%",
+        "ALL",
+        n,
+        100.0 * a as f64 / n as f64,
+        100.0 * b as f64 / n as f64
+    );
     if !bad.is_empty() {
         println!("  not top-1 ({}):", bad.len());
         for l in &bad {
@@ -188,6 +252,10 @@ fn main() {
     let mut topn = 5usize;
     let mut verbose = false;
     let mut keys = String::new();
+    // 开发时优先用仓库里下载的 librime；`--lib` 或 SOUP_RIME_LIB 可覆盖
+    if std::env::var_os("SOUP_RIME_LIB").is_none() {
+        opts.library = repo_vendor_library(&repo_root());
+    }
     while let Some(a) = args.next() {
         match a.as_str() {
             "--mock" => mock = true,
@@ -202,7 +270,15 @@ fn main() {
             "--topn" => topn = args.next().and_then(|s| s.parse().ok()).expect("--topn N"),
             "-v" => verbose = true,
             "-h" | "--help" => {
-                println!("{}", include_str!("main.rs").lines().take(9).map(|l| l.trim_start_matches("//!")).collect::<Vec<_>>().join("\n"));
+                println!(
+                    "{}",
+                    include_str!("main.rs")
+                        .lines()
+                        .take(9)
+                        .map(|l| l.trim_start_matches("//!"))
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                );
                 return;
             }
             k => keys.push_str(k),
@@ -223,7 +299,12 @@ fn main() {
         let t = std::time::Instant::now();
         match RimeEngine::open(opts) {
             Ok(e) => {
-                eprintln!("rime ready in {:.0}ms; schemas: {:?}", t.elapsed().as_secs_f64() * 1e3, e.schemas());
+                eprintln!("{}", e.runtime().describe());
+                eprintln!(
+                    "rime ready in {:.0}ms; schemas: {:?}",
+                    t.elapsed().as_secs_f64() * 1e3,
+                    e.schemas()
+                );
                 Box::new(e)
             }
             Err(e) => {
@@ -234,9 +315,18 @@ fn main() {
     };
 
     let mut ime = ImeState::new(engine);
-    let want_schema = schema.clone().or_else(|| t9_digits.as_ref().map(|_| "soup_t9".to_string())).or_else(|| {
-        eval_file.as_ref().map(|_| if mode == "t9" { "soup_t9".to_string() } else { "soup_pinyin".to_string() })
-    });
+    let want_schema = schema
+        .clone()
+        .or_else(|| t9_digits.as_ref().map(|_| "soup_t9".to_string()))
+        .or_else(|| {
+            eval_file.as_ref().map(|_| {
+                if mode == "t9" {
+                    "soup_t9".to_string()
+                } else {
+                    "soup_pinyin".to_string()
+                }
+            })
+        });
     if let Some(s) = &want_schema {
         if !ime.engine_mut().select_schema(s) {
             eprintln!("schema {s} not available");
@@ -269,8 +359,16 @@ fn main() {
         if k.is_release() {
             continue;
         }
-        let label = k.as_char().map(|c| c.to_string()).unwrap_or_else(|| format!("{:#x}", k.keysym));
-        let pre = u.snapshot.preedit.as_ref().map(|p| p.text.as_str()).unwrap_or("");
+        let label = k
+            .as_char()
+            .map(|c| c.to_string())
+            .unwrap_or_else(|| format!("{:#x}", k.keysym));
+        let pre = u
+            .snapshot
+            .preedit
+            .as_ref()
+            .map(|p| p.text.as_str())
+            .unwrap_or("");
         let cands: Vec<String> = u
             .snapshot
             .menu
@@ -284,7 +382,10 @@ fn main() {
             "[{label:>6}] handled={} preedit={pre:?} cands=[{}]{}",
             u.handled as u8,
             cands.join(" "),
-            u.commit.as_ref().map(|c| format!(" COMMIT={c:?}")).unwrap_or_default()
+            u.commit
+                .as_ref()
+                .map(|c| format!(" COMMIT={c:?}"))
+                .unwrap_or_default()
         );
         if let Some(c) = u.commit {
             committed.push_str(&c);
@@ -296,7 +397,10 @@ fn main() {
     }
     let st = ime.engine().status();
     println!("committed: {committed:?}");
-    println!("status: schema={} ({}) ascii_mode={}", st.schema_id, st.schema_name, st.ascii_mode);
+    println!(
+        "status: schema={} ({}) ascii_mode={}",
+        st.schema_id, st.schema_name, st.ascii_mode
+    );
 
     if bench > 0 && !keys.is_empty() {
         for _ in 0..bench {

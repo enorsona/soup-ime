@@ -26,6 +26,9 @@ SoupEngine *soup_engine_new(const char *config_path, bool use_mock);
 void soup_engine_free(SoupEngine *engine);
 char *soup_last_error(void);
 
+/* 实际加载的 librime 的版本和路径（一行文字）；未初始化或 mock 时返回 NULL，用 soup_string_free 释放。 */
+char *soup_rime_describe(void);
+
 /* 热路径：处理一个按键（keysym 为 X11 keysym），返回是否被输入法消费。 */
 bool soup_engine_process_key(SoupEngine *engine, uint32_t keysym, uint32_t modifiers);
 /* 失焦时调用，清空组合。 */

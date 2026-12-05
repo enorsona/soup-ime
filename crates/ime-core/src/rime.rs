@@ -2,7 +2,7 @@
 //!
 //! 采用**运行时加载**（libloading + `rime_get_api`），而不是编译期链接：
 //! - 构建不需要 librime 头文件和 .dylib/.so，CI 和没装 librime 的机器也能编译、跑其余测试；
-//! - macOS 上可以直接复用鼠须管自带的 `librime.1.dylib`（只读加载，不修改鼠须管）；
+//! - macOS 上 app 自带 librime（`Contents/Frameworks/librime.1.dylib`，官方 release），不依赖鼠须管 / Homebrew；
 //! - 结构体布局按 librime 1.x 的 `rime_api.h` 手写（已对照 1.16.0）。
 //!
 //! librime 的全局状态（setup/initialize）每个进程只能有一份，所以由 [`RimeRuntime`] 单例持有；
@@ -148,6 +148,9 @@ struct RimeApi {
     free_schema_list: Option<unsafe extern "C" fn(*mut RimeSchemaList)>,
     get_current_schema: Option<unsafe extern "C" fn(RimeSessionId, *mut c_char, usize) -> Bool>,
     select_schema: Option<unsafe extern "C" fn(RimeSessionId, *const c_char) -> Bool>,
+    /// schema_open … select_candidate（对照 rime_api.h 1.18.0，共 37 个函数指针），我们不用，只占位以对齐 `get_version`。
+    _unused: [*const c_void; 37],
+    get_version: Option<unsafe extern "C" fn() -> *const c_char>,
 }
 
 /// `RIME_STRUCT_INIT`：data_size = sizeof(T) - sizeof(int)。
@@ -343,16 +346,29 @@ pub fn install_yaml_dir(dir: &Path, user_dir: &Path) -> std::io::Result<usize> {
     Ok(written)
 }
 
-/// 按优先级返回 librime 候选路径：`SOUP_RIME_LIB` 环境变量 → 平台默认。
+/// 开发用：仓库里 `scripts/fetch-librime-macos.sh` 下载的 librime（`platform/macos/vendor/librime/lib/librime.1.dylib`），存在才返回。
+/// `soup-cli` 和测试用它；正式的 app 用打包在 `Contents/Frameworks` 里的那份。
+pub fn repo_vendor_library(repo_root: &Path) -> Option<PathBuf> {
+    let p = repo_root.join("platform/macos/vendor/librime/lib/librime.1.dylib");
+    p.exists().then_some(p)
+}
+
+/// 按优先级返回 librime 候选路径：`SOUP_RIME_LIB` 环境变量（开发覆盖）→ 随 app 打包的那份 → 系统默认（仅 Linux / Windows）。
+/// macOS 上**不再**查找鼠须管或 Homebrew 的 librime：soup-ime 自带一份，与它们互不依赖。
 pub fn default_library_candidates() -> Vec<PathBuf> {
     let mut v = Vec::new();
     if let Some(p) = std::env::var_os("SOUP_RIME_LIB") {
         v.push(PathBuf::from(p));
     }
     if cfg!(target_os = "macos") {
-        v.push("/Library/Input Methods/Squirrel.app/Contents/Frameworks/librime.1.dylib".into());
-        v.push("/opt/homebrew/lib/librime.1.dylib".into());
-        v.push("/usr/local/lib/librime.1.dylib".into());
+        // SoupIME.app/Contents/MacOS/SoupIME → ../Frameworks/librime.1.dylib
+        if let Some(dir) = std::env::current_exe()
+            .ok()
+            .and_then(|e| e.parent().map(Path::to_path_buf))
+        {
+            v.push(dir.join("../Frameworks/librime.1.dylib"));
+            v.push(dir.join("librime.1.dylib"));
+        }
     } else if cfg!(windows) {
         v.push("rime.dll".into());
     } else {
@@ -364,6 +380,8 @@ pub fn default_library_candidates() -> Vec<PathBuf> {
 
 pub struct RimeRuntime {
     _lib: libloading::Library,
+    library_path: PathBuf,
+    version: String,
     api: *mut RimeApi,
     options: RimeOptions,
     /// librime 的会话 API 本身是线程安全的，但我们把对它的调用串行化，避免平台壳误用。
@@ -403,7 +421,31 @@ impl RimeRuntime {
         &self.options
     }
 
-    fn load_library(explicit: Option<&Path>) -> Result<libloading::Library, RimeError> {
+    /// 实际加载的 librime 动态库路径（规范化后）。
+    pub fn library_path(&self) -> &Path {
+        &self.library_path
+    }
+
+    /// librime 自报的版本号（`RimeApi::get_version`），如 "1.18.0"。
+    pub fn version(&self) -> &str {
+        &self.version
+    }
+
+    /// 一行描述，写日志用：`librime 1.18.0 from /path/to/librime.1.dylib`。
+    pub fn describe(&self) -> String {
+        format!(
+            "librime {} from {}",
+            self.version,
+            self.library_path.display()
+        )
+    }
+
+    /// 已经初始化过的运行时（没有则 None）。
+    pub fn current() -> Option<Arc<RimeRuntime>> {
+        RUNTIME.get().and_then(|r| r.as_ref().ok().cloned())
+    }
+
+    fn load_library(explicit: Option<&Path>) -> Result<(libloading::Library, PathBuf), RimeError> {
         let candidates: Vec<PathBuf> = match explicit {
             Some(p) => vec![p.to_path_buf()],
             None => default_library_candidates(),
@@ -416,7 +458,9 @@ impl RimeRuntime {
             }
             // SAFETY: 加载 librime；其初始化代码只做静态注册。
             match unsafe { libloading::Library::new(c) } {
-                Ok(lib) => return Ok(lib),
+                Ok(lib) => {
+                    return Ok((lib, std::fs::canonicalize(c).unwrap_or_else(|_| c.clone())))
+                }
                 Err(e) => last_err = Some(format!("{}: {e}", c.display())),
             }
         }
@@ -427,7 +471,7 @@ impl RimeRuntime {
     }
 
     fn init_inner(options: RimeOptions) -> Result<RimeRuntime, RimeError> {
-        let lib = Self::load_library(options.library.as_deref())?;
+        let (lib, library_path) = Self::load_library(options.library.as_deref())?;
         // SAFETY: rime_get_api 的签名为 `RimeApi* rime_get_api(void)`。
         let api = unsafe {
             let get: libloading::Symbol<unsafe extern "C" fn() -> *mut RimeApi> = lib
@@ -476,8 +520,13 @@ impl RimeRuntime {
                 join();
             }
         }
+        // SAFETY: get_version 返回 librime 内部的静态字符串。
+        let version = unsafe { (*api).get_version.map(|f| f()).and_then(|p| cstr(p)) }
+            .unwrap_or_else(|| "unknown".into());
         Ok(RimeRuntime {
             _lib: lib,
+            library_path,
+            version,
             api,
             options,
             lock: Mutex::new(()),
@@ -750,6 +799,14 @@ mod tests {
         // 再跑一次：无变化
         assert_eq!(install_shared_config(&src, &user).unwrap(), 0);
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn library_candidates_never_point_at_squirrel_or_homebrew() {
+        for c in default_library_candidates() {
+            let s = c.to_string_lossy();
+            assert!(!s.contains("Squirrel") && !s.contains("/opt/homebrew") && !s.contains("/usr/local/lib"), "{s}");
+        }
     }
 
     #[test]

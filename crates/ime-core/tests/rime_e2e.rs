@@ -1,12 +1,13 @@
 //! 端到端：真的加载 librime，用项目内的临时用户目录部署 `rime/` 和 `data/*/` 下的配置，
 //! 输入拼音、取候选、上屏；日文方案切换与变换。找不到 librime 或共享数据时跳过（打印原因），不算失败。
 //!
-//! 可用环境变量覆盖：SOUP_RIME_LIB（librime 路径）。
+//! librime：优先用 `platform/macos/vendor/librime`（`scripts/fetch-librime-macos.sh` 下载，官方 release，已校验 sha256），
+//! 可用环境变量 SOUP_RIME_LIB 覆盖；都找不到时跳过（打印原因），不算失败。
 //! 词典 data/{pinyin,japanese}/*.dict.yaml 已提交在仓库里（由 scripts/gen-*-dict.sh 生成）。
 
 use ime_core::{
-    install_repo_config, keysym, t9, Engine, ImeState, KeyEvent, Modifiers, RimeEngine,
-    RimeOptions, RimeRuntime,
+    install_repo_config, keysym, repo_vendor_library, t9, Engine, ImeState, KeyEvent, Modifiers,
+    RimeEngine, RimeOptions, RimeRuntime,
 };
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
@@ -53,6 +54,10 @@ fn runtime() -> Option<Arc<RimeRuntime>> {
         }
         install_repo_config(&repo_root(), &user).unwrap();
         let mut opts = RimeOptions::new(&user, &user);
+        // 用仓库里下载的 librime（scripts/fetch-librime-macos.sh）；没有就走默认查找（SOUP_RIME_LIB / 系统库）
+        if std::env::var_os("SOUP_RIME_LIB").is_none() {
+            opts.library = repo_vendor_library(&repo_root());
+        }
         opts.log_dir = Some(user.join("../log"));
         let t = std::time::Instant::now();
         match RimeRuntime::init(opts) {
