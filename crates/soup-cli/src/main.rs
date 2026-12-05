@@ -7,7 +7,7 @@
 //!
 //! 默认使用项目内沙盒 `./sandbox/rime-user`（会把仓库 `rime/` 下的 yaml 复制进去），不碰 ~/Library/Rime。
 
-use ime_core::{keysym, Engine, ImeState, KeyEvent, MockEngine, Modifiers, RimeEngine, RimeOptions};
+use ime_core::{install_shared_config, keysym, Engine, ImeState, KeyEvent, MockEngine, Modifiers, RimeEngine, RimeOptions};
 use std::path::PathBuf;
 
 fn parse_keys(s: &str) -> Result<Vec<KeyEvent>, String> {
@@ -48,17 +48,6 @@ fn repo_rime_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rime")
 }
 
-fn prepare_sandbox(user: &PathBuf) -> std::io::Result<()> {
-    std::fs::create_dir_all(user)?;
-    for e in std::fs::read_dir(repo_rime_dir())? {
-        let p = e?.path();
-        if p.extension().is_some_and(|x| x == "yaml") {
-            std::fs::copy(&p, user.join(p.file_name().unwrap()))?;
-        }
-    }
-    Ok(())
-}
-
 fn main() {
     let mut args = std::env::args().skip(1).peekable();
     let mut mock = false;
@@ -88,7 +77,7 @@ fn main() {
     } else {
         let user = user_override.unwrap_or_else(|| PathBuf::from("sandbox/rime-user"));
         if user.starts_with("sandbox") {
-            prepare_sandbox(&user).expect("prepare sandbox");
+            install_shared_config(&repo_rime_dir(), &user).expect("prepare sandbox");
         }
         opts.user_data_dir = std::fs::canonicalize(&user).unwrap_or(user);
         opts.log_dir = Some(opts.user_data_dir.join("../rime-log"));

@@ -50,6 +50,13 @@ void soup_engine_mark_preedit_sent(SoupEngine *engine);
 void soup_engine_mark_candidates_presented(SoupEngine *engine);
 char *soup_engine_latency_report(const SoupEngine *engine);
 
+/* 把延迟日志追加写到 path（每键一行，每 200 键一段统计）；path 为 NULL 关闭。 */
+bool soup_engine_set_latency_log(SoupEngine *engine, const char *path);
+
+/* 把 src_dir 下（含 vendor 子目录）的 yaml 同步到 Rime 用户目录；返回写入文件数，失败 -1。
+ * 需在 soup_engine_new 之前调用（部署在 soup_engine_new 里进行）。 */
+int32_t soup_install_shared_config(const char *src_dir, const char *user_dir);
+
 void soup_string_free(char *s);
 void soup_buffer_free(uint8_t *buf, size_t len);
 

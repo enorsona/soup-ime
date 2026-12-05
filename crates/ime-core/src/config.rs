@@ -10,6 +10,8 @@ pub struct Config {
     pub theme: Theme,
     /// 每 N 次按键在日志里输出一次延迟统计；0 = 关闭。
     pub latency_report_every: u32,
+    /// 延迟日志文件（每键一行：时间戳、key→engine/preedit/candidates 微秒）。
+    pub latency_log: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -20,6 +22,8 @@ pub struct RimePaths {
     pub shared_data_dir: Option<PathBuf>,
     pub user_data_dir: Option<PathBuf>,
     pub schema: Option<String>,
+    /// librime 日志目录（macOS 默认 ~/Library/Logs/SoupIME）。
+    pub log_dir: Option<PathBuf>,
 }
 
 /// 颜色，`#RRGGBB` 或 `#RRGGBBAA`。

@@ -228,10 +228,12 @@ impl RimeOptions {
     pub fn platform_default() -> Self {
         let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
         if cfg!(target_os = "macos") {
-            Self::new(
+            let mut o = Self::new(
                 "/Library/Input Methods/Squirrel.app/Contents/SharedSupport",
                 home.join("Library/Application Support/SoupIME/rime"),
-            )
+            );
+            o.log_dir = Some(home.join("Library/Logs/SoupIME"));
+            o
         } else if cfg!(windows) {
             let appdata = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default();
             Self::new("C:\\Program Files\\Rime\\weasel\\data", appdata.join("SoupIME\\rime"))
@@ -251,9 +253,44 @@ impl RimeOptions {
         if let Some(p) = &cfg.user_data_dir {
             o.user_data_dir = p.clone();
         }
+        if let Some(p) = &cfg.log_dir {
+            o.log_dir = Some(p.clone());
+        }
         o.library = cfg.library.clone();
         o
     }
+}
+
+/// 把仓库/bundle 里的共享配置（`dir/*.yaml` 以及 `dir/vendor/*/*.yaml`）同步到 Rime 用户目录。
+/// 内容相同的文件不重写（保留 mtime，避免每次都触发重新部署）。返回实际写入的文件数。
+///
+/// 这些文件视为 soup-ime 管理的文件，会被覆盖；个人定制请放在其他文件里（如 `*.custom.yaml` 之外的 `soup_user.yaml`）。
+pub fn install_shared_config(src: &Path, user_dir: &Path) -> std::io::Result<usize> {
+    std::fs::create_dir_all(user_dir)?;
+    let mut dirs = vec![src.to_path_buf()];
+    if let Ok(rd) = std::fs::read_dir(src.join("vendor")) {
+        for e in rd.flatten() {
+            if e.path().is_dir() {
+                dirs.push(e.path());
+            }
+        }
+    }
+    let mut written = 0;
+    for d in dirs {
+        for e in std::fs::read_dir(&d)?.flatten() {
+            let p = e.path();
+            if p.extension().is_none_or(|x| x != "yaml") {
+                continue;
+            }
+            let dst = user_dir.join(p.file_name().unwrap());
+            let new = std::fs::read(&p)?;
+            if std::fs::read(&dst).ok().as_deref() != Some(new.as_slice()) {
+                std::fs::write(&dst, new)?;
+                written += 1;
+            }
+        }
+    }
+    Ok(written)
 }
 
 /// 按优先级返回 librime 候选路径：`SOUP_RIME_LIB` 环境变量 → 平台默认。

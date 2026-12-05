@@ -4,7 +4,10 @@ use ime_core::{Config, Engine, ImeState, KeyEvent, KeyTrace, MockEngine, Modifie
 use ime_render::{to_bgra, CandidateView, Renderer};
 use std::cell::RefCell;
 use std::ffi::{c_char, CStr, CString};
-use std::path::Path;
+use std::fs::{File, OpenOptions};
+use std::io::{LineWriter, Write};
+use std::path::{Path, PathBuf};
+use std::time::{SystemTime, UNIX_EPOCH};
 
 pub struct SoupEngine {
     ime: ImeState<Box<dyn Engine>>,
@@ -13,6 +16,17 @@ pub struct SoupEngine {
     trace: Option<KeyTrace>,
     keys_since_report: u32,
     report_every: u32,
+    last_keysym: u32,
+    latency_log: Option<LineWriter<File>>,
+}
+
+fn open_log(path: &Path) -> std::io::Result<LineWriter<File>> {
+    if let Some(d) = path.parent() {
+        std::fs::create_dir_all(d)?;
+    }
+    let mut f = LineWriter::new(OpenOptions::new().create(true).append(true).open(path)?);
+    writeln!(f, "# soup-ime {} latency log: unix_ms\tkeysym\tkey→engine_us\tkey→preedit_us\tkey→candidates_us", env!("CARGO_PKG_VERSION"))?;
+    Ok(f)
 }
 
 thread_local! {
@@ -32,13 +46,36 @@ impl SoupEngine {
         self.ime.current()
     }
 
+    /// 在候选窗贴出之后（热路径之外）调用：记录统计并写日志。
     fn flush_trace(&mut self) {
         if let Some(t) = self.trace.take() {
             self.ime.latency.record(t);
             self.keys_since_report += 1;
-            if self.report_every > 0 && self.keys_since_report >= self.report_every {
+            let us = |s: Stage| t.get(s).map(|d| d.as_micros().to_string()).unwrap_or_else(|| "-".into());
+            if let Some(log) = &mut self.latency_log {
+                let ms = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
+                let _ = writeln!(
+                    log,
+                    "{ms}\t{:#06x}\t{}\t{}\t{}",
+                    self.last_keysym,
+                    us(Stage::Engine),
+                    us(Stage::PreeditSent),
+                    us(Stage::CandidatesPresented)
+                );
+            }
+            let every = if self.report_every > 0 { self.report_every } else { 200 };
+            if self.keys_since_report >= every {
                 self.keys_since_report = 0;
-                eprint!("[soup-ime latency]\n{}", self.ime.latency.report());
+                let report = self.ime.latency.report();
+                match &mut self.latency_log {
+                    Some(log) => {
+                        for line in report.lines() {
+                            let _ = writeln!(log, "# {line}");
+                        }
+                    }
+                    None if self.report_every > 0 => eprint!("[soup-ime latency]\n{report}"),
+                    None => {}
+                }
             }
         }
     }
@@ -83,6 +120,8 @@ pub unsafe extern "C" fn soup_engine_new(config_path: *const c_char, use_mock: b
         trace: None,
         keys_since_report: 0,
         report_every: config.latency_report_every,
+        last_keysym: 0,
+        latency_log: config.latency_log.as_deref().and_then(|p| open_log(p).ok()),
     }))
 }
 
@@ -106,12 +145,52 @@ pub extern "C" fn soup_last_error() -> *mut c_char {
 pub unsafe extern "C" fn soup_engine_process_key(engine: *mut SoupEngine, keysym: u32, modifiers: u32) -> bool {
     let e = &mut *engine;
     e.flush_trace();
+    e.last_keysym = keysym;
     let (u, trace) = e.ime.on_key(KeyEvent::with(keysym, Modifiers(modifiers)));
     if let Some(c) = u.commit {
         e.pending_commit.get_or_insert_with(String::new).push_str(&c);
     }
     e.trace = Some(trace);
     u.handled
+}
+
+/// # Safety
+/// `engine` 有效，`path` 为 NULL（关闭）或有效 C 字符串。
+#[no_mangle]
+pub unsafe extern "C" fn soup_engine_set_latency_log(engine: *mut SoupEngine, path: *const c_char) -> bool {
+    let e = &mut *engine;
+    if path.is_null() {
+        e.latency_log = None;
+        return true;
+    }
+    let p = PathBuf::from(CStr::from_ptr(path).to_string_lossy().into_owned());
+    match open_log(&p) {
+        Ok(f) => {
+            e.latency_log = Some(f);
+            true
+        }
+        Err(err) => {
+            set_error(err);
+            false
+        }
+    }
+}
+
+/// 把 `src_dir` 下（含 `vendor/*/`）的 yaml 同步到 Rime 用户目录。返回写入文件数，失败返回 -1。
+///
+/// # Safety
+/// 两个参数都是有效 C 字符串。
+#[no_mangle]
+pub unsafe extern "C" fn soup_install_shared_config(src_dir: *const c_char, user_dir: *const c_char) -> i32 {
+    let s = CStr::from_ptr(src_dir).to_string_lossy().into_owned();
+    let d = CStr::from_ptr(user_dir).to_string_lossy().into_owned();
+    match ime_core::install_shared_config(Path::new(&s), Path::new(&d)) {
+        Ok(n) => n as i32,
+        Err(err) => {
+            set_error(err);
+            -1
+        }
+    }
 }
 
 /// # Safety
@@ -271,6 +350,15 @@ mod tests {
             assert_eq!(CStr::from_ptr(c).to_str().unwrap(), "你好");
             soup_string_free(c);
             assert!(soup_engine_take_commit(e).is_null());
+            let log = std::env::temp_dir().join(format!("soup-ime-test-{}.log", std::process::id()));
+            let lp = CString::new(log.to_string_lossy().as_bytes()).unwrap();
+            assert!(soup_engine_set_latency_log(e, lp.as_ptr()));
+            assert!(soup_engine_process_key(e, b'n' as u32, 0));
+            soup_engine_mark_preedit_sent(e);
+            soup_engine_mark_candidates_presented(e);
+            let text = std::fs::read_to_string(&log).unwrap();
+            assert!(text.lines().any(|l| l.contains("0x006e")), "{text}");
+            let _ = std::fs::remove_file(&log);
             soup_engine_free(e);
         }
     }

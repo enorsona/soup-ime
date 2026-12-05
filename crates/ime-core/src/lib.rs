@@ -14,5 +14,5 @@ pub use config::{Config, Rgba, Theme};
 pub use engine::{Candidate, Engine, EngineStatus, Menu, MockEngine, Preedit, Snapshot};
 pub use key::{keysym, KeyEvent, Modifiers};
 pub use latency::{KeyTrace, LatencyRecorder, Stage};
-pub use rime::{RimeEngine, RimeError, RimeOptions, RimeRuntime};
+pub use rime::{install_shared_config, RimeEngine, RimeError, RimeOptions, RimeRuntime};
 pub use state::{ImeState, Update};
