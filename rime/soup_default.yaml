@@ -1,0 +1,28 @@
+# soup-ime 的 default.yaml 补丁（受管文件，每次启动会被覆盖；不要手工编辑）。
+# 个人改动请写进用户目录的 default.custom.yaml —— soup-ime 只在它不存在时创建一份只含 include 的桩文件，从不覆盖。
+#
+# 原则：系统里只有一个输入源（soup-ime），中 / 日 / 英的切换全部交给 Rime，快捷键与标点只在这里定义一次。
+patch:
+  schema_list:
+    - schema: luna_pinyin_simp   # 中文：朙月拼音·简化字（librime 自带数据，不随本项目分发）
+    - schema: soup_japanese      # 日文：原创方案 + Mozc 词典（rime/soup_japanese.schema.yaml、data/japanese/）
+  menu/page_size: 7
+
+  # 方案选单（F4 / Ctrl+`），与鼠须管、小狼毫的默认一致
+  switcher/hotkeys:
+    - Control+grave
+    - F4
+
+  # 英文 = Rime 的 ascii 模式：单击 Shift 切换中英，不经过系统切换输入法
+  ascii_composer/good_old_caps_lock: true
+  ascii_composer/switch_key:
+    Shift_L: commit_code
+    Shift_R: commit_code
+    Control_L: noop
+    Control_R: noop
+    Caps_Lock: clear
+    Eisu_toggle: clear
+
+  # 中 ⇄ 日：Ctrl+Shift+Space 轮换方案（四端相同；macOS 上的 Option+Shift 由平台壳映射到这里）
+  key_binder/bindings/+:
+    - { when: always, accept: Control+Shift+space, select: .next }

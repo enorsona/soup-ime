@@ -2,9 +2,9 @@
 //! 输入拼音、取候选、上屏；日文方案切换与变换。找不到 librime 或共享数据时跳过（打印原因），不算失败。
 //!
 //! 可用环境变量覆盖：SOUP_RIME_LIB（librime 路径）、SOUP_RIME_SHARED（共享数据目录）。
-//! 日文测试需要先运行 `scripts/fetch-rime-japanese.sh`。
+//! 日文词典 data/japanese/soup_japanese.dict.yaml 已提交在仓库里（由 scripts/gen-japanese-dict.sh 生成）。
 
-use ime_core::{install_shared_config, keysym, Engine, ImeState, KeyEvent, Modifiers, RimeEngine, RimeOptions, RimeRuntime};
+use ime_core::{install_shared_config, install_yaml_dir, keysym, Engine, ImeState, KeyEvent, Modifiers, RimeEngine, RimeOptions, RimeRuntime};
 use std::path::PathBuf;
 use std::sync::{Arc, OnceLock};
 
@@ -21,8 +21,12 @@ fn rime_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rime")
 }
 
+fn data_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../data/japanese")
+}
+
 fn japanese_available() -> bool {
-    rime_dir().join("vendor/rime-japanese/japanese.schema.yaml").exists()
+    data_dir().join("soup_japanese.dict.yaml").exists()
 }
 
 /// 进程内只初始化一次（librime 全局状态）。用户目录保留编译产物，第二次起不再重新编译日文大词库。
@@ -34,7 +38,17 @@ fn runtime() -> Option<Arc<RimeRuntime>> {
             return None;
         };
         let user = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("rime-e2e/user");
+        // 模拟全新安装：个人补丁文件（*.custom.yaml）按规则不会被覆盖，所以先清掉上次测试留下的桩文件
+        if let Ok(rd) = std::fs::read_dir(&user) {
+            for e in rd.flatten() {
+                let n = e.file_name().to_string_lossy().into_owned();
+                if n.ends_with(".custom.yaml") || n.starts_with("japanese.") {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
+        }
         install_shared_config(&rime_dir(), &user).unwrap();
+        install_yaml_dir(&data_dir(), &user).unwrap();
         let mut opts = RimeOptions::new(shared, &user);
         opts.log_dir = Some(user.join("../log"));
         let t = std::time::Instant::now();
@@ -113,18 +127,18 @@ fn pinyin_end_to_end() {
 #[test]
 fn japanese_end_to_end() {
     if !japanese_available() {
-        eprintln!("SKIP: run scripts/fetch-rime-japanese.sh first");
+        eprintln!("SKIP: data/japanese/soup_japanese.dict.yaml missing (run scripts/gen-japanese-dict.sh)");
         return;
     }
     let Some(rt) = runtime() else { return };
-    assert!(rt.schemas().iter().any(|(id, _)| id == "japanese"), "japanese not deployed: {:?}", rt.schemas());
+    assert!(rt.schemas().iter().any(|(id, _)| id == "soup_japanese"), "soup_japanese not deployed: {:?}", rt.schemas());
     let mut ime = ImeState::new(RimeEngine::new(rt).unwrap());
     assert!(ime.engine_mut().select_schema("luna_pinyin_simp"));
 
     // Ctrl+Shift+Space：中 → 日（共享 key_binder）
     let cycle = KeyEvent::with(keysym::SPACE, Modifiers::CONTROL | Modifiers::SHIFT);
     ime.on_key(cycle);
-    assert_eq!(ime.engine().status().schema_id, "japanese");
+    assert_eq!(ime.engine().status().schema_id, "soup_japanese");
 
     typ(&mut ime, "nihongo");
     let c = texts(&ime);
@@ -137,6 +151,28 @@ fn japanese_end_to_end() {
     let c = texts(&ime);
     eprintln!("arigatou → {c:?}");
     assert!(c.iter().any(|t| t == "ありがとう"), "kana candidate");
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+
+    // 其他写法由 speller algebra 派生：si/ti/tu/zi 变体、ん 的 nn、长音 -、ん+元音的 n'
+    for (input, want) in [
+        ("konnichiha", "こんにちは"),
+        ("sinbun", "新聞"),
+        ("shinbun", "新聞"),
+        ("tyotto", "ちょっと"),
+        ("nihonn", "日本"),
+        ("gakkou", "学校"),
+        ("ra-men", "ラーメン"),
+        ("kin'en", "禁煙"),
+    ] {
+        typ(&mut ime, input);
+        let c = texts(&ime);
+        assert!(c.iter().any(|t| t == want), "{input} → {c:?} lacks {want}");
+        ime.on_key(KeyEvent::press(keysym::ESCAPE));
+    }
+    // 长音 - 不应被当成翻页键
+    typ(&mut ime, "ra-");
+    assert_eq!(ime.current().menu.page_no, 0);
+    assert!(ime.current().preedit.as_ref().unwrap().text.ends_with('-'));
     ime.on_key(KeyEvent::press(keysym::ESCAPE));
 
     // 日文标点：',' → 、

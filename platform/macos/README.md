@@ -11,7 +11,7 @@ platform/macos/build.sh      # 产物：platform/macos/build/SoupIME.app（ad-ho
 ```
 
 安装（手动，构建脚本不会做）：复制到 `~/Library/Input Methods/`，注销重登，在“系统设置 → 键盘 → 输入法”添加“Soup 输入法”。
-librime 默认只读加载 `/Library/Input Methods/Squirrel.app/Contents/Frameworks/librime.1.dylib`；Rime 用户目录为
+日文词典随 bundle 放在 `Resources/rime/data/japanese/`（连同许可证文件），启动时同步到用户目录。librime 默认只读加载 `/Library/Input Methods/Squirrel.app/Contents/Frameworks/librime.1.dylib`；Rime 用户目录为
 `~/Library/Application Support/SoupIME/rime`（首次运行从 bundle 复制共享配置），不与鼠须管的 `~/Library/Rime` 共用。
 
 TODO：Option+Shift 映射到 Rime 方案切换、菜单栏图标、候选窗贴边/多显示器、自带 librime（不依赖鼠须管）、正式签名与公证。

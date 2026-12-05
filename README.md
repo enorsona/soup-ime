@@ -43,8 +43,16 @@
 | `platform/macos` | IMK 输入法 + `build.sh` / `install.sh` / `uninstall.sh` | 🧪 可安装试用 |
 | `platform/windows` | TSF 计划 | 📝 README |
 | `platform/ios` | 键盘扩展计划 | 📝 README |
-| `rime/` | 四端共享 Rime 配置（中/日/英切换、统一标点） | ✅ 中文、日文端到端测试通过 |
-| `scripts/fetch-rime-japanese.sh` | 下载日文方案（固定 commit + sha256，不随仓库分发） | ✅ |
+| `rime/` | 四端共享 Rime 配置（原创日文方案 `soup_japanese`、中/日/英切换、统一标点） | ✅ 中文、日文端到端测试通过 |
+| `crates/soup-dictgen` + `scripts/gen-japanese-dict.sh` | 从 Mozc 开源词典生成日文词典（固定 commit + sha256） | ✅ |
+| `data/japanese/` | 生成好的日文词典 + 许可证/来源说明 | ✅ 33 MB |
+
+## 许可
+
+- 代码、`rime/` 下的方案与配置、词典生成器：**MIT**（`LICENSE`，Copyright (c) 2026 Syllaris）。
+- `data/japanese/soup_japanese.dict.yaml`：Mozc 开源词典的衍生物，随带 BSD-3-Clause / IPAdic（NAIST·ICOT）/ 冲绳词典（公共领域）声明，**再分发必须附带 `data/japanese/LICENSE.mozc`**，详见 `data/japanese/NOTICE.md`。
+- 中文词库（朙月拼音，LGPL-3.0）**不在本仓库**：运行时只读读取鼠须管 / 系统 rime-data。
+- 完整清单见 `THIRD_PARTY.md`。
 
 ## 路线图
 
@@ -69,8 +77,8 @@ cargo run -p ime-render --example render_sample -- target/candidates.png
 cargo run -p soup-cli -- 'nihao{space}zhongwen{1}[' --bench 200
 cargo run -p soup-cli -- --mock nihao{space}   # 不加载 librime
 
-# 日文方案（约 38 MB，不提交进仓库，见脚本内许可证说明）
-scripts/fetch-rime-japanese.sh
+# 重新生成日文词典（从固定版本的 Mozc 数据，可复现；仓库里已提交生成结果，通常不需要）
+scripts/gen-japanese-dict.sh
 
 # macOS 输入法：只构建 / 安装到 ~/Library/Input Methods（不需要 sudo）/ 卸载
 platform/macos/build.sh
@@ -81,6 +89,15 @@ platform/macos/uninstall.sh [--purge]
 cargo run -p ime-wayland --release
 echo status | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/soup-ime.sock
 ```
+
+### 配置文件的覆盖规则：个人改动放 `*.custom.yaml`
+
+soup-ime 每次启动会把 `rime/` 和 `data/*/` 同步到 Rime 用户目录：
+
+- **受管文件**（`soup_default.yaml`、`soup_punctuation.yaml`、`soup_japanese.schema.yaml`、日文词典……）：内容不同就覆盖，**不要手工编辑**；
+- **`*.custom.yaml`**（如 `default.custom.yaml`、`luna_pinyin_simp.custom.yaml`）：这是 Rime 约定的个人补丁文件。soup-ime **只在它不存在时**创建一份桩文件（里面只有一行 include，引入受管的默认设置），**之后永远不会覆盖**——代码里就是按文件名后缀判断，并有单元测试覆盖（`install_never_overwrites_custom_yaml`）。
+- 想改页大小、快捷键、换方案等：在 `default.custom.yaml` 的 `patch:` 下追加即可，例如 `menu/page_size: 9`。保留那行 `__include: soup_default:/patch`，否则 soup-ime 的默认设置不生效。
+- 桩文件只创建一次；以后 soup-ime 更新了桩文件模板，已有的不会变——需要的话删掉旧的让它重建。
 
 ### macOS 试用
 

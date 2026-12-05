@@ -261,33 +261,47 @@ impl RimeOptions {
     }
 }
 
-/// 把仓库/bundle 里的共享配置（`dir/*.yaml` 以及 `dir/vendor/*/*.yaml`）同步到 Rime 用户目录。
-/// 内容相同的文件不重写（保留 mtime，避免每次都触发重新部署）。返回实际写入的文件数。
+/// 把共享配置同步到 Rime 用户目录：`src/*.yaml`，以及 `src/data/*/*.yaml`（bundle 里放词典数据的位置）。
+/// 返回实际写入的文件数。
 ///
-/// 这些文件视为 soup-ime 管理的文件，会被覆盖；个人定制请放在其他文件里（如 `*.custom.yaml` 之外的 `soup_user.yaml`）。
+/// 覆盖规则（**个人定制永远安全**）：
+/// - 以 `.custom.yaml` 结尾的文件是用户的补丁文件：目标已存在就**绝不改动**，不存在才创建一份桩文件；
+/// - 其余文件（`soup_*.yaml`、方案、词典）是 soup-ime 受管文件：内容不同才覆盖，相同则不重写（保留 mtime，避免触发重新部署）。
 pub fn install_shared_config(src: &Path, user_dir: &Path) -> std::io::Result<usize> {
-    std::fs::create_dir_all(user_dir)?;
-    let mut dirs = vec![src.to_path_buf()];
-    if let Ok(rd) = std::fs::read_dir(src.join("vendor")) {
-        for e in rd.flatten() {
-            if e.path().is_dir() {
-                dirs.push(e.path());
-            }
+    let mut written = install_yaml_dir(src, user_dir)?;
+    if let Ok(rd) = std::fs::read_dir(src.join("data")) {
+        let mut dirs: Vec<PathBuf> = rd.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+        dirs.sort();
+        for d in dirs {
+            written += install_yaml_dir(&d, user_dir)?;
         }
     }
+    Ok(written)
+}
+
+/// 同步单个目录下的 `*.yaml`（不递归），规则同 [`install_shared_config`]。
+pub fn install_yaml_dir(dir: &Path, user_dir: &Path) -> std::io::Result<usize> {
+    std::fs::create_dir_all(user_dir)?;
     let mut written = 0;
-    for d in dirs {
-        for e in std::fs::read_dir(&d)?.flatten() {
-            let p = e.path();
-            if p.extension().is_none_or(|x| x != "yaml") {
-                continue;
+    for e in std::fs::read_dir(dir)?.flatten() {
+        let p = e.path();
+        let Some(name) = p.file_name().and_then(|n| n.to_str()) else { continue };
+        if !name.ends_with(".yaml") {
+            continue;
+        }
+        let dst = user_dir.join(name);
+        if name.ends_with(".custom.yaml") {
+            if dst.exists() {
+                continue; // 用户的补丁文件，永不覆盖
             }
-            let dst = user_dir.join(p.file_name().unwrap());
-            let new = std::fs::read(&p)?;
-            if std::fs::read(&dst).ok().as_deref() != Some(new.as_slice()) {
-                std::fs::write(&dst, new)?;
-                written += 1;
-            }
+            std::fs::copy(&p, &dst)?;
+            written += 1;
+            continue;
+        }
+        let new = std::fs::read(&p)?;
+        if std::fs::read(&dst).ok().as_deref() != Some(new.as_slice()) {
+            std::fs::write(&dst, new)?;
+            written += 1;
         }
     }
     Ok(written)
@@ -619,6 +633,36 @@ impl Drop for RimeEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn install_never_overwrites_custom_yaml() {
+        let base = std::env::temp_dir().join(format!("soup-install-test-{}", std::process::id()));
+        let (src, user) = (base.join("src"), base.join("user"));
+        std::fs::create_dir_all(src.join("data/ja")).unwrap();
+        std::fs::create_dir_all(&user).unwrap();
+        std::fs::write(src.join("soup_a.yaml"), "managed v1").unwrap();
+        std::fs::write(src.join("default.custom.yaml"), "stub").unwrap();
+        std::fs::write(src.join("other.custom.yaml"), "stub").unwrap();
+        std::fs::write(src.join("data/ja/dict.yaml"), "dict v1").unwrap();
+        std::fs::write(user.join("default.custom.yaml"), "MY EDITS").unwrap();
+
+        // 首次：受管文件 + 缺失的桩文件被写入，已存在的个人补丁不动
+        assert_eq!(install_shared_config(&src, &user).unwrap(), 3);
+        assert_eq!(std::fs::read_to_string(user.join("default.custom.yaml")).unwrap(), "MY EDITS");
+        assert_eq!(std::fs::read_to_string(user.join("other.custom.yaml")).unwrap(), "stub");
+        assert_eq!(std::fs::read_to_string(user.join("dict.yaml")).unwrap(), "dict v1");
+
+        // 用户改了桩文件、上游受管文件更新：只有受管文件被覆盖
+        std::fs::write(user.join("other.custom.yaml"), "edited").unwrap();
+        std::fs::write(src.join("other.custom.yaml"), "stub v2").unwrap();
+        std::fs::write(src.join("soup_a.yaml"), "managed v2").unwrap();
+        assert_eq!(install_shared_config(&src, &user).unwrap(), 1);
+        assert_eq!(std::fs::read_to_string(user.join("other.custom.yaml")).unwrap(), "edited");
+        assert_eq!(std::fs::read_to_string(user.join("soup_a.yaml")).unwrap(), "managed v2");
+        // 再跑一次：无变化
+        assert_eq!(install_shared_config(&src, &user).unwrap(), 0);
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn struct_init_sizes() {

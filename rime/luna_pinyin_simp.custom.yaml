@@ -1,4 +1,4 @@
-# 中文方案：使用统一标点
+# 个人补丁文件（只创建一次，不会被覆盖）：中文方案使用 soup-ime 统一标点（受管文件 soup_punctuation.yaml）。
 patch:
   punctuator/half_shape:
     __include: soup_punctuation:/half_shape

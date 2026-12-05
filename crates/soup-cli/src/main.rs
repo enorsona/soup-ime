@@ -7,7 +7,7 @@
 //!
 //! 默认使用项目内沙盒 `./sandbox/rime-user`（会把仓库 `rime/` 下的 yaml 复制进去），不碰 ~/Library/Rime。
 
-use ime_core::{install_shared_config, keysym, Engine, ImeState, KeyEvent, MockEngine, Modifiers, RimeEngine, RimeOptions};
+use ime_core::{install_shared_config, install_yaml_dir, keysym, Engine, ImeState, KeyEvent, MockEngine, Modifiers, RimeEngine, RimeOptions};
 use std::path::PathBuf;
 
 fn parse_keys(s: &str) -> Result<Vec<KeyEvent>, String> {
@@ -77,7 +77,14 @@ fn main() {
     } else {
         let user = user_override.unwrap_or_else(|| PathBuf::from("sandbox/rime-user"));
         if user.starts_with("sandbox") {
+            // 沙盒每次从仓库的桩文件重建（真实用户目录里的 *.custom.yaml 永不覆盖，沙盒里是例外）
+            if let Ok(rd) = std::fs::read_dir(&user) {
+                for e in rd.flatten().filter(|e| e.file_name().to_string_lossy().ends_with(".custom.yaml")) {
+                    let _ = std::fs::remove_file(e.path());
+                }
+            }
             install_shared_config(&repo_rime_dir(), &user).expect("prepare sandbox");
+            install_yaml_dir(&repo_rime_dir().join("../data/japanese"), &user).expect("install japanese data");
         }
         opts.user_data_dir = std::fs::canonicalize(&user).unwrap_or(user);
         opts.log_dir = Some(opts.user_data_dir.join("../rime-log"));

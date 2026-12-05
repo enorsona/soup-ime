@@ -12,13 +12,10 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/rime"
 cp "$HERE/Info.plist" "$APP/Contents/Info.plist"
 cp "$ROOT"/rime/*.yaml "$APP/Contents/Resources/rime/"
-# 日文方案（scripts/fetch-rime-japanese.sh 下载，未下载则跳过）
-if compgen -G "$ROOT/rime/vendor/rime-japanese/*.yaml" >/dev/null; then
-  mkdir -p "$APP/Contents/Resources/rime/vendor/rime-japanese"
-  cp "$ROOT"/rime/vendor/rime-japanese/*.yaml "$APP/Contents/Resources/rime/vendor/rime-japanese/"
-else
-  echo "note: rime/vendor/rime-japanese missing; run scripts/fetch-rime-japanese.sh for Japanese" >&2
-fi
+# 日文词典数据（受管文件，放在 rime/data/<name>/，启动时同步到用户目录）
+mkdir -p "$APP/Contents/Resources/rime/data/japanese"
+cp "$ROOT"/data/japanese/*.yaml "$ROOT"/data/japanese/LICENSE* "$ROOT"/data/japanese/NOTICE.md "$APP/Contents/Resources/rime/data/japanese/"
+cp "$ROOT/LICENSE" "$ROOT/THIRD_PARTY.md" "$APP/Contents/Resources/"
 
 ICON_CACHE="$HERE/build/soup.tiff"
 [ -f "$ICON_CACHE" ] || swift "$HERE/tools/make_icon.swift" "$ICON_CACHE" >/dev/null
