@@ -39,11 +39,12 @@
 | `crates/ime-render` | 候选窗渲染器，`examples/render_sample.rs` 输出 PNG | ✅ 可用 |
 | `crates/ime-ffi` | C ABI + `include/soup_ime.h` | ✅ 可用 |
 | `crates/soup-cli` | 终端里驱动内核，调试/测延迟 | ✅ 可用 |
-| `crates/ime-wayland` | Linux 守护进程（仅在 Linux 上编译真实实现） | 🚧 骨架：可编译，未在 Hyprland 上实测 |
-| `platform/macos` | IMK app bundle + `build.sh` | 🚧 骨架：可构建，未安装实测 |
+| `crates/ime-wayland` | Linux 守护进程（仅在 Linux 上编译真实实现，xkbcommon 键位） | 🚧 可编译（aarch64/x86_64 linux），未在 Hyprland 上实测 |
+| `platform/macos` | IMK 输入法 + `build.sh` / `install.sh` / `uninstall.sh` | 🧪 可安装试用 |
 | `platform/windows` | TSF 计划 | 📝 README |
 | `platform/ios` | 键盘扩展计划 | 📝 README |
-| `rime/` | 四端共享 Rime 配置（中/日/英切换、统一标点） | ✅ 起步版 |
+| `rime/` | 四端共享 Rime 配置（中/日/英切换、统一标点） | ✅ 中文、日文端到端测试通过 |
+| `scripts/fetch-rime-japanese.sh` | 下载日文方案（固定 commit + sha256，不随仓库分发） | ✅ |
 
 ## 路线图
 
@@ -68,13 +69,29 @@ cargo run -p ime-render --example render_sample -- target/candidates.png
 cargo run -p soup-cli -- 'nihao{space}zhongwen{1}[' --bench 200
 cargo run -p soup-cli -- --mock nihao{space}   # 不加载 librime
 
-# macOS 输入法 bundle（只构建不安装）
+# 日文方案（约 38 MB，不提交进仓库，见脚本内许可证说明）
+scripts/fetch-rime-japanese.sh
+
+# macOS 输入法：只构建 / 安装到 ~/Library/Input Methods（不需要 sudo）/ 卸载
 platform/macos/build.sh
+platform/macos/install.sh
+platform/macos/uninstall.sh [--purge]
 
 # Linux 守护进程（在 Hyprland 下）
 cargo run -p ime-wayland --release
 echo status | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/soup-ime.sock
 ```
+
+### macOS 试用
+
+1. `platform/macos/install.sh`（会构建、复制到 `~/Library/Input Methods/SoupIME.app` 并注册输入源）。
+2. 注销并重新登录。
+3. 系统设置 → 键盘 → 输入法 → 编辑… → “+” → 简体中文 → **Soup 输入法** → 添加。
+4. 首次切到它时会在后台部署 Rime（编译日文词库约 5–10 秒），期间按键直接交给应用。
+
+按键：数字/空格选词，`-` `=` 或 `,` `.` 翻页，Esc 取消，单击 Shift 切中英，`Ctrl+Shift+Space` 或 `Option+Shift` 切中/日。
+日志：`~/Library/Logs/SoupIME/soup-ime.log`（启动/错误）、`latency.log`（每键一行，每 200 键一段 p50/p95 统计）、Rime 自身日志。
+Rime 用户目录：`~/Library/Application Support/SoupIME/rime`（不碰 `~/Library/Rime` 和鼠须管）。
 
 环境变量：`SOUP_RIME_LIB`（librime 路径）、`SOUP_RIME_SHARED`（测试用共享数据目录）。
 配置文件 `soup-ime.toml`（macOS：`~/Library/Application Support/SoupIME/`，Linux：`~/.config/soup-ime/`），字段见 `crates/ime-core/src/config.rs`。

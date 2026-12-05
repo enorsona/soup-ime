@@ -6,6 +6,6 @@ let connectionName = Bundle.main.infoDictionary?["InputMethodConnectionName"] as
     ?? "wang.nekotail.inputmethod.SoupIME_Connection"
 let server = IMKServer(name: connectionName, bundleIdentifier: Bundle.main.bundleIdentifier)
 
-SoupCore.shared.installDefaultConfig()
+Log.write("starting \(Bundle.main.bundlePath)")
 SoupCore.shared.start()
 NSApplication.shared.run()

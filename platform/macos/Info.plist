@@ -18,6 +18,8 @@
 	<key>InputMethodServerDelegateClass</key><string>SoupInputController</string>
 	<key>TISInputSourceID</key><string>wang.nekotail.inputmethod.SoupIME</string>
 	<key>TISIntendedLanguage</key><string>zh-Hans</string>
+	<key>tsInputMethodIconFileKey</key><string>soup.tiff</string>
+	<key>TISIconIsTemplate</key><true/>
 	<key>tsInputMethodCharacterRepertoireKey</key>
 	<array><string>Hans</string><string>Hira</string><string>Kana</string><string>Latn</string></array>
 	<!-- 只注册一个输入模式：避免出现鼠须管那样 Hans/Hant 多次注册、列表里一堆重复项 -->
@@ -33,6 +35,9 @@
 				<key>tsInputModeIsVisibleKey</key><true/>
 				<key>tsInputModeDefaultStateKey</key><true/>
 				<key>tsInputModePrimaryInScriptKey</key><true/>
+				<key>tsInputModeMenuIconFileKey</key><string>soup.tiff</string>
+				<key>tsInputModeAlternateMenuIconFileKey</key><string>soup.tiff</string>
+				<key>TISIconIsTemplate</key><true/>
 			</dict>
 		</dict>
 		<key>tsVisibleInputModeOrderedArrayKey</key>
