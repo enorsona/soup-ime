@@ -1,4 +1,22 @@
-# 日文方案（gkovacs/rime-japanese，schema_id: japanese）：使用统一标点的日文变体
+# 日文方案（gkovacs/rime-japanese，schema_id: japanese）的 soup-ime 补丁：
+# - 统一标点（日文变体：、。）
+# - 加上与中文方案相同的 Ctrl+Shift+Space 切换（上游 key_binder 没有导入 default，需要单独补）
+# - 去掉依赖外部词库的反查（terra_pinyin.extended / hannomPS / hangyl 不在默认数据里，留着只会报错）
 patch:
+  schema/dependencies: []
   punctuator/half_shape:
     __include: soup_punctuation:/half_shape_ja
+  key_binder/bindings/+:
+    - { when: always, accept: Control+Shift+space, select: .next }
+  engine/segmentors:
+    - ascii_segmentor
+    - matcher
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  engine/translators:
+    - punct_translator
+    - script_translator
+  engine/filters:
+    - simplifier
+    - uniquifier
