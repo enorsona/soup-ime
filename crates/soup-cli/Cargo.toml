@@ -4,6 +4,7 @@ description = "在终端里驱动 soup-ime 内核（librime 或 mock），用于
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [[bin]]
 name = "soup-cli"

@@ -4,6 +4,7 @@ description = "soup-ime 共享内核：librime FFI、按键状态机、配置、
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [dependencies]
 libloading = "0.8"

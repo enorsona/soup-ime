@@ -4,6 +4,7 @@ description = "soup-ime 内核的 C ABI（供 macOS IMK / Windows TSF / iOS 薄�
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+license.workspace = true
 
 [lib]
 name = "soup_ime"

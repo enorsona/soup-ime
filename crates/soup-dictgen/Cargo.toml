@@ -1,0 +1,11 @@
+[package]
+name = "soup-dictgen"
+description = "从 Mozc 开源词典数据生成 soup-ime 的日文 Rime 词典（可复现）"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "soup-dictgen"
+path = "src/main.rs"

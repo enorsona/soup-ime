@@ -1,0 +1,18 @@
+soup_japanese.dict.yaml is a derivative work of the Mozc open-source dictionary
+(google/mozc, src/data/dictionary_oss/dictionary00.txt ... dictionary09.txt),
+converted by crates/soup-dictgen. It is distributed under the licenses of the
+upstream data, reproduced verbatim in LICENSE.mozc:
+
+  1. Mozc: BSD 3-Clause License (Copyright 2010-2018, Google Inc.)
+  2. IPAdic (mecab-ipadic-2.7.0-20070801): NAIST / ICOT Free Software terms
+     (Copyright 2000, 2001, 2002, 2003 Nara Institute of Science and Technology).
+     Any copy, original or modified, must include the copyright notice and the
+     NO WARRANTY paragraphs — they are in LICENSE.mozc, keep that file next to
+     the dictionary.
+  3. Okinawa Dictionary: Public Domain.
+
+The converter source (crates/soup-dictgen) and the schema (rime/soup_japanese.schema.yaml)
+are MIT-licensed; see the top-level LICENSE.
+
+Not included: JMdict (EDRDG, CC BY-SA 4.0). It is deliberately not used, so no
+share-alike obligation applies to this data.
