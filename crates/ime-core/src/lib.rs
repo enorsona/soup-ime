@@ -3,8 +3,10 @@
 //! 所有平台壳（Wayland / IMK / TSF / iOS 键盘扩展）只负责收按键、提交文字、贴位图；
 //! 按键语义、方案切换、候选状态和延迟统计都在这里实现一次。
 
+pub mod complete;
 pub mod config;
 pub mod engine;
+pub mod initials;
 pub mod key;
 pub mod latency;
 pub mod rime;

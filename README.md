@@ -43,7 +43,7 @@
 | `platform/macos` | IMK 输入法 + `build.sh` / `install.sh` / `uninstall.sh` | 🧪 可安装试用 |
 | `platform/windows` | TSF 计划 | 📝 README |
 | `platform/ios` | 键盘扩展计划 | 📝 README |
-| `rime/` | 四端共享 Rime 配置：自带 `default.yaml`，原创方案 `soup_pinyin`（全拼，默认）、`soup_japanese`、`soup_t9`（九宫格），统一标点 | ✅ 全拼、日文、九宫格端到端测试通过 |
+| `rime/` | 四端共享 Rime 配置：自带 `default.yaml`，原创方案 `soup_pinyin`（全拼，默认）、`soup_japanese`、`soup_t9`（九宫格），统一标点；`soup_initials.yaml` 单字母首选字 | ✅ 全拼、日文、九宫格端到端测试通过 |
 | `crates/soup-dictgen` + `scripts/gen-*.sh` | 生成日文词典（Mozc）、全拼词典（jieba + pinyin-data，全是 MIT）、英文词典（SCOWL）、指名符号表（CLDR + Mozc），固定 commit + sha256 | ✅ |
 | `data/japanese/` | 生成好的日文词典 + 许可证/来源说明 | ✅ 33 MB |
 | `data/pinyin/` | 生成好的全拼词典（49.4 万条）+ 许可证/来源说明 | ✅ 14.7 MB |
@@ -120,7 +120,8 @@ soup-ime 每次启动会把 `rime/` 和 `data/*/` 同步到 Rime 用户目录：
 3. 系统设置 → 键盘 → 输入法 → 编辑… → “+” → 简体中文 → **Soup 输入法** → 添加。
 4. 首次切到它时会在后台部署 Rime（编译全拼词库几秒、日文词库约 5–10 秒），期间按键直接交给应用。
 
-按键：数字/空格选词；有候选时翻页：中文模式下按 US/ABC 布局解释物理键，`-` 上一页、`=` 或 `+` 下一页（JIS 键盘上 0 右边第二颗是 '=' 的位置）；日文模式按 JIS 布局解释（键帽上的 '-' '^' 等与 JIS 一致，`-` 是长音不翻页，有候选时用 `=` / `+` / `^` / `~` 下一页）。Esc 取消；单击 Shift 切中英；`Ctrl+Shift+Space` 或 **Option+Shift**（只按这两个修饰键，松开时切换，中间按过别的键则不切换）在全拼和日文之间切换；`Ctrl+Shift+T` 进入九宫格。全拼关闭自动纠错。全拼无声调，ü 写 `v`（nv、lv），支持整句、`nh`→你好、`gong'n`→功能 这样的简拼（n/ng/m 不再当叹词「嗯」的完整音节）和用户词频学习。
+按键：数字/空格选词；有候选时翻页：中文模式下按 US/ABC 布局解释物理键，`-` 上一页、`=` 或 `+` 下一页（JIS 键盘上 0 右边第二颗是 '=' 的位置）；日文模式按 JIS 布局解释（键帽上的 '-' '^' 等与 JIS 一致，`-` 是长音不翻页，有候选时用 `=` / `+` / `^` / `~` 下一页）。Esc 取消；单击 Shift 切中英；`Ctrl+Shift+Space` 或 **Option+Shift**（只按这两个修饰键，松开时切换，中间按过别的键则不切换）在全拼和日文之间切换；`Ctrl+Shift+T` 进入九宫格。全拼关闭自动纠错。全拼无声调，ü 写 `v`（nv、lv），支持整句、`nh`→你好、`gong'n`/`gongne`/`gongnen`→功能 这样的简拼与末音节前缀补全（只把最后一个音节当前缀，例如 ne→neng；不是把整词改成另一个词）和用户词频学习。
+单字母输入时不给英文候选；每个声母有一个固定的首选字（s→是、d→的、w→我…，表在 `rime/soup_initials.yaml`，个人覆盖写 `soup_initials.custom.yaml`，不受用户词频学习影响）。
 中文 / 日文模式下直接打英文单词会给英文候选（SCOWL 词表；拼音拼不成像样的词时英文靠前，好的中文/日文候选不会被抢首位；≥5 个字母给前缀补全，如 compu → computer）。
 输入串拼出符号名时（`youjiantou` 右箭头、`yuedengyu` 约等于、日文 `yajirushi` やじるし），第 5 个候选固定是该符号（→ ≈ →），按 5 上屏。
 日志：`~/Library/Logs/SoupIME/soup-ime.log`（启动/错误）、`latency.log`（每键一行，每 200 键一段 p50/p95 统计）、Rime 自身日志。

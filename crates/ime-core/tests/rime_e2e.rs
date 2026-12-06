@@ -566,3 +566,79 @@ fn english_completion_and_named_symbols() {
         assert!(ime.engine_mut().select_schema("soup_pinyin"));
     }
 }
+
+/// 末音节前缀补全（gongne / gongnen → 功能），单字母置顶与不出现英文候选。
+#[test]
+fn last_syllable_and_single_letter() {
+    let _g = serial();
+    let Some(rt) = runtime() else { return };
+    let mut ime = ImeState::new(RimeEngine::new(rt).unwrap());
+    assert!(ime.engine_mut().select_schema("soup_pinyin"));
+
+    for input in ["gongne", "gongnen", "gong'ne", "gong'nen"] {
+        typ(&mut ime, input);
+        let c = texts(&ime);
+        assert_eq!(c[0], "功能", "{input} → {c:?}");
+        assert_eq!(commit_digit(&mut ime, '1').as_deref(), Some("功能"));
+        assert!(ime.current().preedit.is_none());
+    }
+    // 精确匹配的词不被更长末音节的词抢走（我们 / women）
+    typ(&mut ime, "women");
+    assert_eq!(texts(&ime)[0], "我们");
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+
+    // 单字母：固定首选，不出现英文单词
+    for (ch, want) in [
+        ('s', "是"),
+        ('d', "的"),
+        ('w', "我"),
+        ('n', "你"),
+        ('a', "啊"),
+        ('o', "哦"),
+    ] {
+        typ(&mut ime, &ch.to_string());
+        let c = texts(&ime);
+        assert_eq!(c[0], want, "{ch} → {c:?}");
+        assert!(
+            c.iter().all(|t| !ime_core::complete::is_english_word(t)),
+            "{ch} has english: {c:?}"
+        );
+        assert_eq!(commit_digit(&mut ime, '1').as_deref(), Some(want));
+    }
+    typ(&mut ime, "s");
+    let (u, _) = ime.on_key(KeyEvent::press(keysym::SPACE));
+    assert_eq!(u.commit.as_deref(), Some("是"));
+
+    // custom.yaml 覆盖优先，且不受学习影响（再输入仍是覆盖后的字）
+    let user = PathBuf::from(env!("CARGO_TARGET_TMPDIR")).join("rime-e2e/user");
+    std::fs::write(
+        user.join("soup_initials.custom.yaml"),
+        "initials:\n  s: 所\n",
+    )
+    .unwrap();
+    ime_core::initials::reload();
+    typ(&mut ime, "s");
+    assert_eq!(texts(&ime)[0], "所", "{:?}", texts(&ime));
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+    std::fs::write(user.join("soup_initials.custom.yaml"), "initials: {}\n").unwrap();
+    ime_core::initials::reload();
+    typ(&mut ime, "s");
+    assert_eq!(texts(&ime)[0], "是");
+    ime.on_key(KeyEvent::press(keysym::ESCAPE));
+
+    if japanese_available() {
+        assert!(ime.engine_mut().select_schema("soup_japanese"));
+        typ(&mut ime, "a");
+        let c = texts(&ime);
+        assert!(
+            c.iter().all(|t| !ime_core::complete::is_english_word(t)),
+            "ja a → {c:?}"
+        );
+        assert!(!c.is_empty());
+        ime.on_key(KeyEvent::press(keysym::ESCAPE));
+        typ(&mut ime, "hello");
+        assert_eq!(texts(&ime)[0], "hello", "{:?}", texts(&ime));
+        ime.on_key(KeyEvent::press(keysym::ESCAPE));
+        assert!(ime.engine_mut().select_schema("soup_pinyin"));
+    }
+}

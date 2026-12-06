@@ -1,0 +1,7 @@
+# 覆盖单字母首选字。此文件不会被 soup-ime 更新覆盖。
+# 把要改的字母写在 initials 下，例如：
+#   initials:
+#     y: 一
+#     c: 才
+#     s: 所
+initials: {}
