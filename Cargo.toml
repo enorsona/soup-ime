@@ -14,7 +14,7 @@ version = "0.1.0"
 edition = "2021"
 publish = false
 license = "MIT"
-repository = "https://git.neko-tail.wang/LastSpire/soup-ime"
+repository = "https://github.com/enorsona/soup-ime"
 
 [workspace.dependencies]
 ime-core = { path = "crates/ime-core" }
