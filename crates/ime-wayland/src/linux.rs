@@ -464,7 +464,7 @@ impl App {
 /// 打包安装的方案与词典所在目录（启动时同步到用户目录；`*.custom.yaml` 永不覆盖）。
 /// 优先级：`SOUP_IME_DATA` → `<exe>/../share/soup-ime/rime` → `/usr/share/soup-ime/rime`。
 pub fn shared_data_source() -> Option<PathBuf> {
-    if let Some(p) = std::env::var_os("SOUP_IME_DATA") {
+    if let Some(p) = std::env::var_os("SOUP_IME_DATA").filter(|p| !p.is_empty()) {
         return Some(PathBuf::from(p));
     }
     let exe_rel = std::env::current_exe()
