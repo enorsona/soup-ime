@@ -6,3 +6,4 @@
 .DS_Store
 *.swp
 /platform/macos/vendor/
+/dist-artifacts/

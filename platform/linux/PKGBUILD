@@ -8,8 +8,8 @@ pkgdesc="Soup IME: standalone Rust Wayland input method (input-method-v2) with l
 arch=('x86_64' 'aarch64')
 url="https://github.com/enorsona/soup-ime"
 license=('MIT')
-# librime 由 libloading 在运行时 dlopen（librime.so.1），用系统 pacman 包，不另外捆绑
-depends=('librime' 'libxkbcommon' 'xkeyboard-config' 'gcc-libs' 'glibc')
+# librime 由 libloading 在运行时 dlopen（librime.so.1），用系统 pacman 包，不另外捆绑；xkeyboard-config 用于运行时编译 US/JIS 布局
+depends=('librime' 'libxkbcommon' 'xkeyboard-config' 'libgcc' 'glibc')
 makedepends=('cargo')
 optdepends=('noto-fonts-cjk: 候选窗的中日文字形（没有任何 CJK 字体时候选显示为方框）'
             'socat: 查询控制 socket（状态栏插件、调试）')
