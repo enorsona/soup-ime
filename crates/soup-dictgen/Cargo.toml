@@ -1,0 +1,11 @@
+[package]
+name = "soup-dictgen"
+description = "生成 soup-ime 的 Rime 词典（日文 Mozc、全拼 jieba+pinyin-data、英文 SCOWL；可复现）"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "soup-dictgen"
+path = "src/main.rs"

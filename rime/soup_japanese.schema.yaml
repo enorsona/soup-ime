@@ -1,0 +1,100 @@
+# soup-ime 日文输入方案（原创，MIT）。词典为 data/japanese/soup_japanese.dict.yaml（由 Mozc 词典生成）。
+# 输入罗马字 → 候选为 汉字混写词、平假名、片假名。
+# encoding: utf-8
+
+schema:
+  schema_id: soup_japanese
+  name: 日本語
+  version: "0.1"
+  author:
+    - soup-ime contributors
+  dependencies:
+    - soup_english
+  description: |
+    罗马字输入日文。词典由 Mozc 开源词典转换而来（见 data/japanese）。
+    写法兼容：shi/si、chi/ti、tsu/tu、fu/hu、ji/zi、sha/sya、cha/tya/cya、ja/jya/zya；
+    ん 在元音/や行前写作 n' 或 nn，词尾可写 n 或 nn；长音用 - 。
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [ 日本語, English ]
+  - name: ascii_punct
+    states: [ 。、, ．， ]
+
+engine:
+  processors:
+    - ascii_composer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - matcher
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - punct_translator
+    - script_translator
+    - table_translator@english   # 英文单词候选（排在母语好候选之后，见下方 english:）
+  filters:
+    - uniquifier
+
+speller:
+  # 字母 + 长音符 + 「ん」的分隔撇号
+  alphabet: "abcdefghijklmnopqrstuvwxyz-'"
+  delimiter: " "
+  algebra:
+    # 词典里统一用 Hepburn 写法（shi chi tsu fu ji），这里派生其他常见写法
+    - derive/shi/si/
+    - derive/chi/ti/
+    - derive/tsu/tu/
+    - derive/fu/hu/
+    - derive/ji/zi/
+    - derive/sh([aueo])/sy$1/
+    - derive/ch([aueo])/ty$1/
+    - derive/ch([aueo])/cy$1/
+    - derive/j([aueo])/zy$1/
+    - derive/j([aueo])/jy$1/
+    # ん：n'（词典写法）可写成 nn；词尾的 n 也可写成 nn
+    - derive/n'/nn/
+    - derive/n$/nn/
+    # 小っ单独出现时的常见写法
+    - derive/xtsu/xtu/
+    - derive/xtsu/ltu/
+
+translator:
+  dictionary: soup_japanese
+  enable_completion: true
+  enable_sentence: true
+  spelling_hints: 0
+
+# 英文单词候选：词典 soup_english（SCOWL）。编码就是单词；输入 ≥5 个字母时也给前缀补全。
+# initial_quality 压低，让好的母语候选（词语、整句）留在前面；输入串本身拼不出像样的母语时（hello、computer），英文会靠前。
+english:
+  dictionary: soup_english
+  enable_completion: false     # 前缀补全由 soup_english 的拼写规则提供（≥5 个字母才补全）
+  enable_sentence: false
+  enable_user_dict: false
+  initial_quality: 1
+
+punctuator:
+  half_shape:
+    __include: soup_punctuation:/half_shape_ja
+
+# 不导入 default 的按键绑定：它把 - , . 绑成翻页，而日文里 - 是长音「ー」。
+# 翻页用 PageUp/PageDown（selector 自带）或 =。
+key_binder:
+  bindings:
+    - { when: always, accept: "Control+Shift+space", select: soup_pinyin }
+    # 日文里 - 是长音，不绑翻页（包括 Shift+-）。
+    # 下一页：= / +，以及 JIS 上 '-' 右边那颗 ^（和 Shift+^ 的 ~）。无候选时 ^/~ 仍走标点。
+    - { when: has_menu, accept: equal, send: Page_Down }
+    - { when: has_menu, accept: plus, send: Page_Down }
+    - { when: has_menu, accept: "Shift+equal", send: Page_Down }
+    - { when: has_menu, accept: asciicircum, send: Page_Down }
+    - { when: has_menu, accept: asciitilde, send: Page_Down }

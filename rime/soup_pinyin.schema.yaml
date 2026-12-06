@@ -1,0 +1,101 @@
+# soup-ime 全拼输入方案（原创，MIT）。词典 data/pinyin/soup_pinyin.dict.yaml 由 jieba + pinyin-data 生成（均为 MIT）。
+# 输出简体；不依赖 luna_pinyin / essay / opencc。
+# encoding: utf-8
+
+schema:
+  schema_id: soup_pinyin
+  name: 拼音
+  version: "0.1"
+  author:
+    - soup-ime contributors
+  dependencies:
+    - soup_english
+  description: |
+    全拼，无声调，ü 用 v（nv、lv）。支持整句输入、首字母简拼（nh → 你好）、用户词频学习。
+
+switches:
+  - name: ascii_mode
+    reset: 0
+    states: [ 中文, English ]
+  - name: ascii_punct
+    states: [ 。，, ．， ]
+
+engine:
+  processors:
+    - ascii_composer
+    - key_binder
+    - speller
+    - punctuator
+    - selector
+    - navigator
+    - express_editor
+  segmentors:
+    - ascii_segmentor
+    - abc_segmentor
+    - punct_segmentor
+    - fallback_segmentor
+  translators:
+    - punct_translator
+    - script_translator
+    - table_translator@english   # 英文单词候选（排在母语好候选之后，见下方 english:）
+  filters:
+    - uniquifier
+
+speller:
+  alphabet: "abcdefghijklmnopqrstuvwxyz"
+  delimiter: " '"
+  algebra:
+    # 简拼：首字母，以及 zh/ch/sh 声母（nh → 你好）。不是纠错。
+    - abbrev/^([a-z]).+$/$1/
+    - abbrev/^([zcs]h).+$/$1/
+    # ü：词典里写 v（nv lv），也允许 lue/nue，和 jqxy 后的 u 写成 v。不是模糊音/纠错。
+    - derive/^([nl])ve$/$1ue/
+    - derive/^([jqxy])u/$1v/
+    # 没有 ng/gn、uen/un、iou/iu、ui/uei、ou/uo 这类自动纠错/模糊音规则。
+
+translator:
+  dictionary: soup_pinyin
+  prism: soup_pinyin
+  user_dict: soup_pinyin      # 用户词频学习（写在用户目录的 soup_pinyin.userdb）
+  enable_user_dict: true
+  enable_sentence: true
+  enable_completion: true
+  enable_correction: false    # 关掉 librime 的拼写自动纠错
+  enable_encoder: true        # 把连续上屏的词学成新词
+  encode_commit_history: true
+  max_phrase_length: 5
+  spelling_hints: 0
+
+encoder:
+  rules:
+    - length_equal: 2
+      formula: "AaAbBaBb"
+    - length_equal: 3
+      formula: "AaBaCaCb"
+    - length_in_range: [4, 10]
+      formula: "AaBaYaZa"
+
+# 英文单词候选：词典 soup_english（SCOWL）。编码就是单词；输入 ≥5 个字母时也给前缀补全。
+# initial_quality 压低，让好的母语候选（词语、整句）留在前面；输入串本身拼不出像样的母语时（hello、computer），英文会靠前。
+english:
+  dictionary: soup_english
+  enable_completion: false     # 前缀补全由 soup_english 的拼写规则提供（≥5 个字母才补全）
+  enable_sentence: false
+  enable_user_dict: false
+  initial_quality: 1
+
+punctuator:
+  half_shape:
+    __include: soup_punctuation:/half_shape
+
+key_binder:
+  bindings:
+    - { when: always, accept: "Control+Shift+space", select: soup_japanese }
+    - { when: always, accept: "Control+Shift+T", select: soup_t9 }
+    - { when: always, accept: "Control+Shift+t", select: soup_t9 }
+    # 有候选时：- 上一页，= 或 +（0 旁边的加号，很多人习惯按这个）下一页
+    - { when: has_menu, accept: minus, send: Page_Up }
+    - { when: has_menu, accept: equal, send: Page_Down }
+    - { when: has_menu, accept: plus, send: Page_Down }
+    - { when: has_menu, accept: "Shift+equal", send: Page_Down }
+    - { when: has_menu, accept: "Shift+minus", send: Page_Up }

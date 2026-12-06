@@ -1,0 +1,18 @@
+# macOS 薄壳（InputMethodKit）
+
+- `Sources/main.swift`：`IMKServer` 入口。
+- `Sources/SoupInputController.swift`：`IMKInputController`，把按键交给 Rust 内核（`libsoup_ime.a`，C ABI 见 `crates/ime-ffi/include/soup_ime.h`），上屏 / 设预编辑。
+- `Sources/CandidateWindow.swift`：不抢焦点的 `NSPanel`，内容是内核渲染好的 BGRA 位图（Retina 按 backingScaleFactor 渲染）。
+- `Sources/KeyMap.swift`：macOS 键码 → X11 keysym；`flagsChanged` 也交给 Rime，所以“单击 Shift 切中英”与其他平台一致。
+- `Info.plist`：只注册**一个**输入模式，避免出现多个重复的输入源条目。
+
+```bash
+platform/macos/build.sh      # 产物：platform/macos/build/SoupIME.app（ad-hoc 签名）
+```
+
+安装（手动，构建脚本不会做）：复制到 `~/Library/Input Methods/`，注销重登，在“系统设置 → 键盘 → 输入法”添加“Soup 输入法”。
+日文词典随 bundle 放在 `Resources/rime/data/japanese/`（连同许可证文件），启动时同步到用户目录。librime 默认只读加载 `/Library/Input Methods/Squirrel.app/Contents/Frameworks/librime.1.dylib`；Rime 用户目录为
+`~/Library/Application Support/SoupIME/rime`（首次运行从 bundle 复制共享配置），不与鼠须管的 `~/Library/Rime` 共用。
+librime 是随 app 打包的官方 release（`Contents/Frameworks/librime.1.dylib`，1.18.0，由 `scripts/fetch-librime-macos.sh` 获取并校验 sha256，`build.sh` 取本机架构并重新 ad-hoc 签名），不依赖鼠须管；启动时日志（`~/Library/Logs/SoupIME/soup-ime.log`）会写一行 `librime <版本> from <路径>`。开发时可用 `SOUP_RIME_LIB` 覆盖。
+
+TODO：Option+Shift 映射到 Rime 方案切换、菜单栏图标、候选窗贴边/多显示器、正式签名与公证。

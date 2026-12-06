@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleExecutable</key><string>SoupIME</string>
+	<key>CFBundleIdentifier</key><string>wang.nekotail.inputmethod.SoupIME</string>
+	<key>CFBundleName</key><string>SoupIME</string>
+	<key>CFBundleDisplayName</key><string>Soup 输入法</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>0.1.0</string>
+	<key>CFBundleVersion</key><string>1</string>
+	<key>LSMinimumSystemVersion</key><string>13.0</string>
+	<key>LSBackgroundOnly</key><true/>
+	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>InputMethodConnectionName</key><string>wang.nekotail.inputmethod.SoupIME_Connection</string>
+	<key>InputMethodServerControllerClass</key><string>SoupInputController</string>
+	<key>InputMethodServerDelegateClass</key><string>SoupInputController</string>
+	<key>TISInputSourceID</key><string>wang.nekotail.inputmethod.SoupIME</string>
+	<key>TISIntendedLanguage</key><string>zh-Hans</string>
+	<key>tsInputMethodIconFileKey</key><string>soup.tiff</string>
+	<key>TISIconIsTemplate</key><true/>
+	<key>tsInputMethodCharacterRepertoireKey</key>
+	<array><string>Hans</string><string>Hira</string><string>Kana</string><string>Latn</string></array>
+	<!-- 只注册一个输入模式：避免出现鼠须管那样 Hans/Hant 多次注册、列表里一堆重复项 -->
+	<key>ComponentInputModeDict</key>
+	<dict>
+		<key>tsInputModeListKey</key>
+		<dict>
+			<key>wang.nekotail.inputmethod.SoupIME.Hans</key>
+			<dict>
+				<key>TISInputSourceID</key><string>wang.nekotail.inputmethod.SoupIME.Hans</string>
+				<key>TISIntendedLanguage</key><string>zh-Hans</string>
+				<key>tsInputModeScriptKey</key><string>smUnicodeScript</string>
+				<key>tsInputModeIsVisibleKey</key><true/>
+				<key>tsInputModeDefaultStateKey</key><true/>
+				<key>tsInputModePrimaryInScriptKey</key><true/>
+				<key>tsInputModeMenuIconFileKey</key><string>soup.tiff</string>
+				<key>tsInputModeAlternateMenuIconFileKey</key><string>soup.tiff</string>
+				<!-- 固定配 ABC 布局，避免系统给中文输入法搭配“拼音”键盘把按键字符改掉 -->
+				<key>tsInputModeKeyboardOverrideKey</key><string>com.apple.keylayout.ABC</string>
+				<key>TISIconIsTemplate</key><true/>
+			</dict>
+		</dict>
+		<key>tsVisibleInputModeOrderedArrayKey</key>
+		<array><string>wang.nekotail.inputmethod.SoupIME.Hans</string></array>
+	</dict>
+</dict>
+</plist>

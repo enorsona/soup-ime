@@ -1,0 +1,8 @@
+/target/
+/platform/macos/build/
+/sandbox/
+*.png
+!docs/**/*.png
+.DS_Store
+*.swp
+/platform/macos/vendor/

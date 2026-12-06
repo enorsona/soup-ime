@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/ime-core",
+    "crates/ime-render",
+    "crates/ime-wayland",
+    "crates/ime-ffi",
+    "crates/soup-cli",
+    "crates/soup-dictgen",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+repository = "https://git.neko-tail.wang/LastSpire/soup-ime"
+
+[workspace.dependencies]
+ime-core = { path = "crates/ime-core" }
+ime-render = { path = "crates/ime-render" }
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

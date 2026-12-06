@@ -19,3 +19,10 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+---
+Scope: this MIT license covers the soup-ime source code, the Rime schemas and
+configuration under rime/, and the generator under crates/soup-dictgen.
+The generated Japanese dictionary under data/japanese/ is derived from third-party
+data and is distributed under the terms listed in data/japanese/LICENSE.mozc;
+see THIRD_PARTY.md and data/japanese/NOTICE.md.

@@ -1,0 +1,10 @@
+soup_english.dict.yaml is a derivative work of SCOWL (Spell Checker Oriented Word Lists)
+release 2020.12.07 by Kevin Atkinson, converted by crates/soup-dictgen (`english` subcommand).
+It is distributed under the SCOWL terms, reproduced verbatim in LICENSE.scowl next to it.
+
+Only SCOWL size levels 10–60 are used. Per LICENSE.scowl, those levels are built from public-domain
+sources (Moby Words II, Brian Kelk's UK English Wordlist, 12Dicts and its supplement, the Census
+name lists, the Jargon File word lists), WordNet 1.6 (Princeton, permissive) for inflections, and
+VarCon (Kevin Atkinson, permissive) for the American/British variants. No copyleft content.
+
+The conversion code and the schema rime/soup_english.schema.yaml are part of soup-ime (MIT).
