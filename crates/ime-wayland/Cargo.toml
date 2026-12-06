@@ -21,3 +21,6 @@ calloop = "0.14"
 calloop-wayland-source = "0.4"
 tempfile = "3"
 xkbcommon = { version = "0.8", default-features = false, features = ["wayland"] }
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+wayland-protocols = { version = "0.32", features = ["client", "unstable"] }

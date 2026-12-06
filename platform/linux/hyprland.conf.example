@@ -1,0 +1,10 @@
+# soup-ime：加到 ~/.config/hypr/hyprland.conf
+# 二选一：
+# 1) 直接由 Hyprland 启动（最简单）
+exec-once = soup-ime-wayland
+# 2) 用 systemd 用户服务（需要会话启动了 graphical-session.target，例如用 uwsm 启动 Hyprland）：
+#    systemctl --user enable --now soup-ime.service    （此时删掉上面的 exec-once）
+
+# 不要同时运行 fcitx5 / ibus：同一个 seat 只能有一个 input-method-v2 输入法。
+# 不需要设置 GTK_IM_MODULE / QT_IM_MODULE / XMODIFIERS（那些是给 fcitx5/ibus 的）。
+# 如果以前为 fcitx5 设过这些环境变量，请删掉，让 GTK/Qt 走 Wayland 原生的 text-input-v3。

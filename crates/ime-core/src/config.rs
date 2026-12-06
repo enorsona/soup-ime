@@ -12,6 +12,26 @@ pub struct Config {
     pub latency_report_every: u32,
     /// 延迟日志文件（每键一行：时间戳、key→engine/preedit/candidates 微秒）。
     pub latency_log: Option<PathBuf>,
+    /// 按方案固定的键盘布局（Linux 守护进程用 xkb 布局名；macOS 固定为 ABC/ANSI 与 ABC/JIS）。
+    pub layouts: Layouts,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Layouts {
+    /// 中文（及中英子模式）用的布局，默认 US。
+    pub chinese: String,
+    /// 日文用的布局，默认 JIS（xkb `jp`）。
+    pub japanese: String,
+}
+
+impl Default for Layouts {
+    fn default() -> Self {
+        Self {
+            chinese: "us".into(),
+            japanese: "jp".into(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -148,6 +168,8 @@ mod tests {
         assert_eq!(c.latency_report_every, 100);
         assert_eq!(c.rime.schema.as_deref(), Some("soup_pinyin"));
         assert_eq!(c.theme.font_size, 20.0);
+        assert_eq!(c.layouts.chinese, "us");
+        assert_eq!(c.layouts.japanese, "jp");
         assert_eq!(c.theme.highlight_background, Rgba(0xff, 0, 0, 0x80));
         assert_eq!(c.theme.padding, Theme::default().padding);
     }

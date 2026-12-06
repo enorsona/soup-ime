@@ -1,0 +1,39 @@
+ctl:status
+g o n g
+ctl:candidates
+equal
+ctl:candidates
+minus
+ctl:candidates
+esc
+g o n g n e
+ctl:candidates
+1
+s
+ctl:candidates
+esc
+h e l l o
+ctl:candidates
+esc
+y o u j i a n t o u
+ctl:candidates
+5
+shift
+ctl:status
+a b c
+shift
+ctl:status
+altshift
+ctl:status
+k a
+ctl:candidates
+equal
+ctl:candidates
+esc
+k a minus
+esc
+altshift
+ctl:status
+n i
+hold:bs:1200
+ctl:candidates

@@ -4,6 +4,7 @@
 //!   status            → schema_id<TAB>schema_name<TAB>ascii|native
 //!   schemas           → 每行 schema_id<TAB>name
 //!   schema <id>       → ok | error
+//!   candidates        → page<TAB>页码<TAB>last|more，然后每行 标签<TAB>候选
 //!   latency           → 延迟统计
 //!   quit              → 退出守护进程
 

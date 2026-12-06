@@ -284,6 +284,7 @@ dependencies = [
  "ime-render",
  "tempfile",
  "wayland-client",
+ "wayland-protocols",
  "wayland-protocols-misc",
  "xkbcommon",
 ]

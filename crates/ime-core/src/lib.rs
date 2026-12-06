@@ -14,7 +14,7 @@ pub mod state;
 pub mod symbols;
 pub mod t9;
 
-pub use config::{Config, Rgba, Theme};
+pub use config::{Config, Layouts, Rgba, Theme};
 pub use engine::{Candidate, Engine, EngineStatus, Menu, MockEngine, Preedit, Snapshot};
 pub use key::{keysym, KeyEvent, Modifiers};
 pub use latency::{KeyTrace, LatencyRecorder, Stage};

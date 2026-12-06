@@ -1,0 +1,45 @@
+# Maintainer: Syllaris
+# soup-ime：Hyprland / sway 等 Wayland 合成器上的独立输入法守护进程（zwp_input_method_v2），不依赖 fcitx5 / ibus。
+# 用 platform/linux/build-pkg.sh 构建：它把当前仓库打成源码包放到 PKGBUILD 旁边，再调用 makepkg。
+pkgname=soup-ime
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Soup IME: standalone Rust Wayland input method (input-method-v2) with librime — Chinese pinyin / Japanese / English"
+arch=('x86_64' 'aarch64')
+url="https://github.com/enorsona/soup-ime"
+license=('MIT')
+# librime 由 libloading 在运行时 dlopen（librime.so.1），用系统 pacman 包，不另外捆绑
+depends=('librime' 'libxkbcommon' 'xkeyboard-config' 'gcc-libs' 'glibc')
+makedepends=('cargo')
+optdepends=('noto-fonts-cjk: 候选窗的中日文字形（没有任何 CJK 字体时候选显示为方框）'
+            'socat: 查询控制 socket（状态栏插件、调试）')
+conflicts=()
+source=("$pkgname-$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+prepare() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  cargo fetch --locked --target "$(rustc -vV | sed -n 's/host: //p')"
+}
+
+build() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  cargo build --frozen --release -p ime-wayland
+}
+
+check() {
+  cd "$pkgname-$pkgver"
+  export RUSTUP_TOOLCHAIN=stable
+  export CARGO_TARGET_DIR=target
+  # 纯逻辑单元测试（和弦、布局、密码框直通、配置）；Rime 端到端测试需要部署词库，较慢，不在打包时跑
+  cargo test --frozen --release -p ime-wayland
+  cargo test --frozen --release -p ime-core --lib
+}
+
+package() {
+  cd "$pkgname-$pkgver"
+  BIN=target/release/soup-ime-wayland PREFIX=/usr platform/linux/stage.sh "$pkgdir"
+}

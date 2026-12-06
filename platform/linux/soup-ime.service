@@ -1,0 +1,15 @@
+[Unit]
+Description=soup-ime Wayland input method (zwp_input_method_v2)
+Documentation=file:///usr/share/doc/soup-ime/README.md
+PartOf=graphical-session.target
+After=graphical-session.target
+Requisite=graphical-session.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/soup-ime-wayland
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,6 +1,8 @@
 //! soup-ime 的 Linux 前端。只在 Linux 上编译真实实现，其余平台给出提示，保证整个 workspace 在 macOS 上能构建。
 
 #[cfg(target_os = "linux")]
+mod chord;
+#[cfg(target_os = "linux")]
 mod control;
 #[cfg(target_os = "linux")]
 mod keymap;

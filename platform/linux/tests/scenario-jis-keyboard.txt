@@ -1,0 +1,11 @@
+g o n g equal
+ctl:candidates
+esc
+shift
+equal S-2 a
+shift
+altshift
+k a equal
+ctl:candidates
+esc
+altshift
