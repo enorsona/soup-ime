@@ -32,6 +32,9 @@ pub fn menu(input: &str, mut status: EngineStatus) -> Snapshot {
             cursor: input.len(),
             ..Default::default()
         });
+    }
+    // 含数字的标识符只显示预编辑串，避免后续的 1 被当成选词键（如 HTTP201）。
+    if !input.is_empty() && !input.bytes().any(|c| c.is_ascii_digit()) {
         menu.candidates.push(Candidate::new(input));
         let prefix = input.to_ascii_lowercase().replace('\'', "");
         let all_caps = input.len() > 1 && !input.bytes().any(|c| c.is_ascii_lowercase());

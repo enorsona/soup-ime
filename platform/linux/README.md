@@ -76,6 +76,7 @@ journalctl --user -u soup-ime -f        # 看日志
 
 ```sh
 echo status     | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/soup-ime.sock   # soup_pinyin	拼音	native
+echo schema soup_japanese | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/soup-ime.sock   # 切换成功后清空当前组字
 echo candidates | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/soup-ime.sock
 echo latency    | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/soup-ime.sock
 echo quit       | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/soup-ime.sock
@@ -116,3 +117,11 @@ platform/linux/build-pkg.sh            # 普通用户运行；产物在 dist-art
 
 需要 `base-devel`、`cargo`、`librime`、`libxkbcommon`、`xkeyboard-config`。
 端到端测试脚本在 `platform/linux/tests/`：在 headless sway 里启动守护进程和一个 text-input-v3 测试窗口，用标准 keymap 的虚拟键盘打字并检查预编辑、上屏、候选和转发。
+
+安装 `sway` 和 `socat` 后，可在隔离的临时会话里验证 Tab 提交英文及控制通道切换方案时清空组字。
+
+```sh
+cargo build --locked --release -p ime-wayland --bins --examples
+platform/linux/stage.sh "$PWD/target/stage"
+SOUP_IME_DATA="$PWD/target/stage/usr/share/soup-ime/rime" platform/linux/tests/test-composition.sh
+```

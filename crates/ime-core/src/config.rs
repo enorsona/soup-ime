@@ -8,9 +8,9 @@ use std::path::{Path, PathBuf};
 pub struct Config {
     pub rime: RimePaths,
     pub theme: Theme,
-    /// 每 N 次按键在日志里输出一次延迟统计；0 = 关闭。
+    /// 每 N 次按键输出一次汇总。0 时不输出，显式配置日志文件时默认间隔为 200。
     pub latency_report_every: u32,
-    /// 延迟日志文件（每键一行：时间戳、key→engine/preedit/candidates 微秒）。
+    /// 可选的 FFI 延迟统计文件，只记录各阶段样本数和耗时分布。
     pub latency_log: Option<PathBuf>,
     /// 按方案固定的键盘布局（Linux 守护进程用 xkb 布局名；macOS 固定为 ABC/ANSI 与 ABC/JIS）。
     pub layouts: Layouts,

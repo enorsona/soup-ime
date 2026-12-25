@@ -1,7 +1,7 @@
 //! 端到端测试工具（不打包）：
 //!   ti_probe listen            打开一个窗口，启用 text-input-v3，把收到的 preedit / commit / 转发按键逐行打印
 //!   ti_probe type TOKENS...    用标准 xkb keymap（PROBE_LAYOUT，默认 us）的虚拟键盘按 evdev 键码打字
-//! TOKENS：单个字母/数字；space minus equal bs esc enter grave；shift（单击）；altshift（Alt+Shift 和弦）；
+//! TOKENS：单个字母/数字；space minus equal bs esc tab enter grave；shift（单击）；altshift（Alt+Shift 和弦）；
 //!         S-<键>（Shift+键）；sleep:<毫秒>
 //! 只用于 headless 合成器里的自动化测试。
 
@@ -72,7 +72,7 @@ mod imp {
                     out(format!("preedit:{}", text.unwrap_or_default()))
                 }
                 Event::CommitString { text } => out(format!("commit:{}", text.unwrap_or_default())),
-                Event::Done { .. } => {}
+                Event::Done { .. } => out("done".into()),
                 _ => {}
             }
         }
@@ -221,6 +221,7 @@ mod imp {
             "minus" => 12,
             "equal" => 13,
             "bs" => 14,
+            "tab" => 15,
             "esc" => 1,
             "enter" => 28,
             "grave" => 41,

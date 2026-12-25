@@ -22,6 +22,12 @@ soup-ime 启动时把这里的 yaml（以及 `../data/*/` 下的数据）同步�
 - **英文**：Rime 的 ascii 模式（单击 Shift），不需要单独方案。
 - Rime 会记住上次用的方案（`user.yaml`），所以进过九宫格后下次启动还是九宫格；`Ctrl+Shift+Space` 回全拼。
 
+## 全拼与九宫格的整句候选
+
+方案 0.2 在组句时考虑两种同音写法（`translator/max_homophones: 2`），最多给出四个整句（`translator/max_sentences: 4`），方便在七项候选里继续分段选词。例如输入 `qingwencantingzainali` 时，除了“请问餐厅在那里”，还能直接选“请问餐厅在哪里”。具体顺序可能随用户词频变化。
+
+在 librime 1.18.0 的空白用户词库上，`eval/cases.tsv` 的 41 条整句中，全拼前五命中从 21 条增至 35 条，九宫格从 10 条增至 21 条。两种输入方式的首选命中数均未变化。
+
 ## 用户目录
 
 soup-ime 默认**不**和鼠须管共用 `~/Library/Rime`：两个前端同时打开同一个用户词库会抢 LevelDB 锁。

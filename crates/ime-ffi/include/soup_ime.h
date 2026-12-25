@@ -29,7 +29,8 @@ char *soup_last_error(void);
 /* 实际加载的 librime 的版本和路径（一行文字）；未初始化或 mock 时返回 NULL，用 soup_string_free 释放。 */
 char *soup_rime_describe(void);
 
-/* 热路径：处理一个按键（keysym 为 X11 keysym），返回是否被输入法消费。 */
+/* 热路径：处理一个按键（keysym 为 X11 keysym），返回是否被输入法消费。
+ * 即使返回 false，仍需在透传前通过 soup_engine_take_commit 取出本次提交。 */
 bool soup_engine_process_key(SoupEngine *engine, uint32_t keysym, uint32_t modifiers);
 /* 失焦时调用，清空组合。 */
 void soup_engine_reset(SoupEngine *engine);
@@ -54,7 +55,7 @@ void soup_engine_mark_preedit_sent(SoupEngine *engine);
 void soup_engine_mark_candidates_presented(SoupEngine *engine);
 char *soup_engine_latency_report(const SoupEngine *engine);
 
-/* 把延迟日志追加写到 path（每键一行，每 200 键一段统计）；path 为 NULL 关闭。 */
+/* 向 path 追加延迟汇总（默认每 200 键一次，无键值或时间戳）。path 为 NULL 关闭。 */
 bool soup_engine_set_latency_log(SoupEngine *engine, const char *path);
 
 /* 把 src_dir 下（含 vendor 子目录）的 yaml 同步到 Rime 用户目录；返回写入文件数，失败 -1。

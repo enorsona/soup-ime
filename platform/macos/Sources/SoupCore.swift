@@ -22,9 +22,6 @@ final class SoupCore {
                 Log.error("engine init")
                 return
             }
-            if !soup_engine_set_latency_log(e, Self.logDir.appendingPathComponent("latency.log").path) {
-                Log.error("open latency log")
-            }
             if let d = soup_rime_describe() {
                 Log.write(String(cString: d))
                 soup_string_free(d)

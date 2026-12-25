@@ -11,8 +11,17 @@ platform/macos/build.sh      # 产物：platform/macos/build/SoupIME.app（ad-ho
 ```
 
 安装（手动，构建脚本不会做）：复制到 `~/Library/Input Methods/`，注销重登，在“系统设置 → 键盘 → 输入法”添加“Soup 输入法”。
-日文词典随 bundle 放在 `Resources/rime/data/japanese/`（连同许可证文件），启动时同步到用户目录。librime 默认只读加载 `/Library/Input Methods/Squirrel.app/Contents/Frameworks/librime.1.dylib`；Rime 用户目录为
+日文词典随 bundle 放在 `Resources/rime/data/japanese/`（连同许可证文件），启动时同步到用户目录。Rime 用户目录为
 `~/Library/Application Support/SoupIME/rime`（首次运行从 bundle 复制共享配置），不与鼠须管的 `~/Library/Rime` 共用。
 librime 是随 app 打包的官方 release（`Contents/Frameworks/librime.1.dylib`，1.18.0，由 `scripts/fetch-librime-macos.sh` 获取并校验 sha256，`build.sh` 取本机架构并重新 ad-hoc 签名），不依赖鼠须管；启动时日志（`~/Library/Logs/SoupIME/soup-ime.log`）会写一行 `librime <版本> from <路径>`。开发时可用 `SOUP_RIME_LIB` 覆盖。
 
-TODO：Option+Shift 映射到 Rime 方案切换、菜单栏图标、候选窗贴边/多显示器、正式签名与公证。
+## 原生输入回归
+
+先安装当前构建并选中 Soup 全拼。运行以下命令会短暂打开测试窗口，通过自己的 `NSTextInputContext` 发送合成按键，检查数字选词、含数字的英文输入、Tab 和后续组字。不向其他应用发送按键。窗口失去焦点或未启用 Soup 时会中止。
+
+```sh
+swiftc platform/macos/tools/test-input.swift -o platform/macos/build/test-input
+platform/macos/build/test-input
+```
+
+安装后如需验证默认隐私设置，可对比测试前后旧版 `~/Library/Logs/SoupIME/latency.log` 的文件大小与修改时间。未配置 `latency_log` 时，该文件应保持不变或继续不存在。

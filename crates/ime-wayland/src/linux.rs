@@ -502,6 +502,10 @@ impl App {
             "schema" => {
                 if self.ime.engine_mut().select_schema(arg.trim()) {
                     self.stop_repeat();
+                    if self.active && !self.sensitive && self.ime.current().preedit.is_some() {
+                        // 控制命令不经过 feed。提交空状态，让客户端同步清掉原方案的预编辑。
+                        self.input_method.commit(self.done_serial);
+                    }
                     self.ime.reset();
                     self.hide_popup();
                     "ok".into()

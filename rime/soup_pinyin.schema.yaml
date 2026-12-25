@@ -5,7 +5,7 @@
 schema:
   schema_id: soup_pinyin
   name: 拼音
-  version: "0.1"
+  version: "0.2"
   author:
     - soup-ime contributors
   dependencies:
@@ -59,6 +59,8 @@ translator:
   user_dict: soup_pinyin      # 用户词频学习（写在用户目录的 soup_pinyin.userdb）
   enable_user_dict: true
   enable_sentence: true
+  max_homophones: 2          # 组句时保留第二种同音写法
+  max_sentences: 4           # 每页 7 项，给分段选词留出位置
   enable_completion: true
   enable_correction: false    # 关掉 librime 的拼写自动纠错
   enable_encoder: true        # 把连续上屏的词学成新词

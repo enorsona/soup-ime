@@ -29,12 +29,9 @@ final class SoupInputController: IMKInputController {
             if optShiftChord { optShiftCancelled = true }
             let japanese = currentSchemaIsJapanese(engine)
             let mods = KeyMap.modifiers(event.modifierFlags)
-            if let ks = KeyMap.keysym(event, japanese: japanese) {
-                let handled = soup_engine_process_key(engine, ks, mods)
-                if handled {
-                    update(client: client, engine: engine)
-                    return true
-                }
+            if let ks = KeyMap.keysym(event, japanese: japanese),
+               process(ks, mods, client: client, engine: engine) {
+                return true
             }
             // Rime 没吃掉：英文子模式，或中文下未在组字时，把按方案译出的字符直接上屏
             // （否则系统会按当前物理/系统布局插入，JIS 上就会打出 ^ 而不是 =）
@@ -90,9 +87,7 @@ final class SoupInputController: IMKInputController {
             optShiftCancelled = false
             if toggle {
                 // 交给 Rime 的方案切换（与 Ctrl+Shift+Space 相同）
-                if soup_engine_process_key(engine, 0x20, KeyMap.control | KeyMap.shift) {
-                    update(client: client, engine: engine)
-                }
+                process(0x20, KeyMap.control | KeyMap.shift, client: client, engine: engine)
             }
             return
         }
@@ -100,14 +95,17 @@ final class SoupInputController: IMKInputController {
         guard let ks = KeyMap.modifierKeysym(event.keyCode) else { return }
         var mods = KeyMap.modifiers(event.modifierFlags)
         if !KeyMap.isPressed(event) { mods |= KeyMap.release }
-        if soup_engine_process_key(engine, ks, mods) {
-            update(client: client, engine: engine)
-        }
+        process(ks, mods, client: client, engine: engine)
     }
 
-    private func update(client: IMKTextInput, engine: OpaquePointer) {
+    // Tab 等键可同时提交正在组的词并交给应用处理。先取走文字，再决定是否透传按键。
+    @discardableResult
+    private func process(_ keysym: UInt32, _ mods: UInt32, client: IMKTextInput, engine: OpaquePointer) -> Bool {
+        let handled = soup_engine_process_key(engine, keysym, mods)
+        let commit = soup_engine_take_commit(engine)
+        guard handled || commit != nil else { return false }
         let none = NSRange(location: NSNotFound, length: 0)
-        if let c = soup_engine_take_commit(engine) {
+        if let c = commit {
             client.insertText(String(cString: c), replacementRange: none)
             soup_string_free(c)
         }
@@ -127,6 +125,7 @@ final class SoupInputController: IMKInputController {
         soup_engine_mark_preedit_sent(engine)
         CandidateWindow.shared.update(engine: engine, client: client)
         soup_engine_mark_candidates_presented(engine)
+        return handled
     }
 
     override func commitComposition(_ sender: Any!) {

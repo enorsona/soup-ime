@@ -10,7 +10,6 @@ use std::ffi::{c_char, CStr, CString};
 use std::fs::{File, OpenOptions};
 use std::io::{LineWriter, Write};
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 pub struct SoupEngine {
     ime: ImeState<Box<dyn Engine>>,
@@ -19,7 +18,6 @@ pub struct SoupEngine {
     trace: Option<KeyTrace>,
     keys_since_report: u32,
     report_every: u32,
-    last_keysym: u32,
     latency_log: Option<LineWriter<File>>,
 }
 
@@ -27,9 +25,14 @@ fn open_log(path: &Path) -> std::io::Result<LineWriter<File>> {
     if let Some(d) = path.parent() {
         std::fs::create_dir_all(d)?;
     }
-    let mut f = LineWriter::new(OpenOptions::new().create(true).append(true).open(path)?);
-    writeln!(f, "# soup-ime {} latency log: unix_ms\tkeysym\tkey→engine_us\tkey→preedit_us\tkey→candidates_us", env!("CARGO_PKG_VERSION"))?;
-    Ok(f)
+    let mut opts = OpenOptions::new();
+    opts.create(true).append(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        opts.mode(0o600);
+    }
+    opts.open(path).map(LineWriter::new)
 }
 
 thread_local! {
@@ -55,42 +58,23 @@ impl SoupEngine {
     fn flush_trace(&mut self) {
         if let Some(t) = self.trace.take() {
             self.ime.latency.record(t);
-            self.keys_since_report += 1;
-            let us = |s: Stage| {
-                t.get(s)
-                    .map(|d| d.as_micros().to_string())
-                    .unwrap_or_else(|| "-".into())
-            };
-            if let Some(log) = &mut self.latency_log {
-                let ms = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map(|d| d.as_millis())
-                    .unwrap_or(0);
-                let _ = writeln!(
-                    log,
-                    "{ms}\t{:#06x}\t{}\t{}\t{}",
-                    self.last_keysym,
-                    us(Stage::Engine),
-                    us(Stage::PreeditSent),
-                    us(Stage::CandidatesPresented)
-                );
+            // 默认只更新内存中的延迟样本，不写出单键事件或按键时间。
+            if self.report_every == 0 && self.latency_log.is_none() {
+                return;
             }
-            let every = if self.report_every > 0 {
-                self.report_every
-            } else {
+            self.keys_since_report += 1;
+            let every = if self.report_every == 0 {
                 200
+            } else {
+                self.report_every
             };
             if self.keys_since_report >= every {
                 self.keys_since_report = 0;
                 let report = self.ime.latency.report();
-                match &mut self.latency_log {
-                    Some(log) => {
-                        for line in report.lines() {
-                            let _ = writeln!(log, "# {line}");
-                        }
-                    }
-                    None if self.report_every > 0 => eprint!("[soup-ime latency]\n{report}"),
-                    None => {}
+                if let Some(log) = &mut self.latency_log {
+                    let _ = log.write_all(report.as_bytes());
+                } else {
+                    eprint!("[soup-ime latency]\n{report}");
                 }
             }
         }
@@ -139,7 +123,6 @@ pub unsafe extern "C" fn soup_engine_new(
         trace: None,
         keys_since_report: 0,
         report_every: config.latency_report_every,
-        last_keysym: 0,
         latency_log: config.latency_log.as_deref().and_then(|p| open_log(p).ok()),
     }))
 }
@@ -182,7 +165,6 @@ pub unsafe extern "C" fn soup_engine_process_key(
 ) -> bool {
     let e = &mut *engine;
     e.flush_trace();
-    e.last_keysym = keysym;
     let (u, trace) = e.ime.on_key(KeyEvent::with(keysym, Modifiers(modifiers)));
     if let Some(c) = u.commit {
         e.pending_commit
@@ -423,17 +405,52 @@ mod tests {
             assert_eq!(CStr::from_ptr(c).to_str().unwrap(), "你好");
             soup_string_free(c);
             assert!(soup_engine_take_commit(e).is_null());
-            let log =
-                std::env::temp_dir().join(format!("soup-ime-test-{}.log", std::process::id()));
-            let lp = CString::new(log.to_string_lossy().as_bytes()).unwrap();
-            assert!(soup_engine_set_latency_log(e, lp.as_ptr()));
-            assert!(soup_engine_process_key(e, b'n' as u32, 0));
-            soup_engine_mark_preedit_sent(e);
-            soup_engine_mark_candidates_presented(e);
-            let text = std::fs::read_to_string(&log).unwrap();
-            assert!(text.lines().any(|l| l.contains("0x006e")), "{text}");
-            let _ = std::fs::remove_file(&log);
             soup_engine_free(e);
         }
+    }
+
+    #[test]
+    fn latency_log_only_emits_aggregate_reports_when_enabled() {
+        let dir = std::env::temp_dir().join(format!("soup-ime-latency-{}", std::process::id()));
+        std::fs::create_dir(&dir).unwrap();
+        let config = dir.join("soup-ime.toml");
+        std::fs::write(&config, "").unwrap();
+        let path = CString::new(config.to_string_lossy().as_bytes()).unwrap();
+        let log = dir.join("stats.log");
+        let lp = CString::new(log.to_string_lossy().as_bytes()).unwrap();
+        unsafe {
+            let e = soup_engine_new(path.as_ptr(), true);
+            assert!(!e.is_null());
+            let sample = || {
+                assert!(soup_engine_process_key(e, b'n' as u32, 0));
+                soup_engine_mark_preedit_sent(e);
+                soup_engine_mark_candidates_presented(e);
+                soup_engine_reset(e);
+            };
+            assert!(soup_engine_set_latency_log(e, lp.as_ptr()));
+            for _ in 0..199 {
+                sample();
+            }
+            assert_eq!(
+                std::fs::metadata(&log).unwrap().len(),
+                0,
+                "no per-key writes"
+            );
+            sample();
+            let text = std::fs::read_to_string(&log).unwrap();
+            let report = soup_engine_latency_report(e);
+            let aggregate = CStr::from_ptr(report).to_str().unwrap();
+            assert!(aggregate.contains("n=200") && aggregate.contains("p95="));
+            assert_eq!(text, aggregate);
+            soup_string_free(report);
+
+            assert!(soup_engine_set_latency_log(e, std::ptr::null()));
+            for _ in 0..200 {
+                sample();
+            }
+            assert_eq!(std::fs::read_to_string(&log).unwrap(), text);
+            soup_engine_free(e);
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 }

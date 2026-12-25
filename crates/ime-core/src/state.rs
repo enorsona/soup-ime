@@ -34,6 +34,7 @@ enum Action {
 
 pub struct ImeState<E: Engine> {
     engine: E,
+    phrases: Option<&'static PhraseIndex>,
     english: String,
     last: Snapshot,
     /// 当前页显示候选与 Rime 候选的对应。None 表示未改过菜单，按键原样交给引擎。
@@ -69,8 +70,13 @@ fn is_select_space(key: &KeyEvent) -> bool {
 
 impl<E: Engine> ImeState<E> {
     pub fn new(engine: E) -> Self {
+        // 词典索引按路径复用，随引擎初始化完成，避免在按键回调中读词典或等待建索引。
+        let phrases = user_dir()
+            .filter(|_| engine.schemas().iter().any(|(id, _)| id == "soup_pinyin"))
+            .and_then(|dir| complete::index(&dir.join("soup_pinyin.dict.yaml")));
         Self {
             engine,
+            phrases,
             english: String::new(),
             last: Snapshot::default(),
             actions: None,
@@ -170,6 +176,8 @@ impl<E: Engine> ImeState<E> {
             return Some(result);
         }
         let mut commit = None;
+        let digit = digit_index(&key);
+        let selection = digit.or_else(|| is_select_space(&key).then_some(snap.menu.highlighted));
         if let Some(c) = ch.filter(|c| c.is_ascii_alphabetic() || *c == '\'') {
             self.english.push(c);
         } else if key.keysym == keysym::BACKSPACE {
@@ -181,6 +189,9 @@ impl<E: Engine> ImeState<E> {
             keysym::UP | keysym::DOWN | keysym::LEFT | keysym::RIGHT
         ) {
             let n = snap.menu.candidates.len();
+            if n == 0 {
+                return Some(snap);
+            }
             let delta = if matches!(key.keysym, keysym::UP | keysym::LEFT) {
                 n - 1
             } else {
@@ -188,15 +199,13 @@ impl<E: Engine> ImeState<E> {
             };
             snap.menu.highlighted = (snap.menu.highlighted + delta) % n;
             return Some(snap);
-        } else if let Some(i) =
-            digit_index(&key).or_else(|| is_select_space(&key).then_some(snap.menu.highlighted))
-        {
-            let Some(c) = snap.menu.candidates.get(i) else {
-                return Some(snap);
-            };
+        } else if let Some(c) = selection.and_then(|i| snap.menu.candidates.get(i)) {
             commit = Some(c.text.clone());
             self.english.clear();
-        } else if matches!(key.keysym, keysym::RETURN | 0xff8d) {
+        } else if let Some(i) = digit {
+            // 没有对应候选时按原数字继续组字，主键盘和小键盘的 0 都对应下标 9。
+            self.english.push((b'0' + ((i + 1) % 10) as u8) as char);
+        } else if is_select_space(&key) || matches!(key.keysym, keysym::RETURN | 0xff8d) {
             commit = Some(std::mem::take(&mut self.english));
         } else if let Some(c) = ch.filter(|c| c.is_ascii_graphic()) {
             self.english.push(c);
@@ -264,7 +273,7 @@ impl<E: Engine> ImeState<E> {
             changed |= pin_initial(&mut snap, &mut actions, &pre);
         }
         if !single && pinyin {
-            if let Some(idx) = phrase_index() {
+            if let Some(idx) = self.phrases {
                 changed |= insert_completions(&mut snap, &mut actions, idx, &pre);
             }
         }
@@ -331,11 +340,6 @@ fn is_letter_key(key: &KeyEvent) -> bool {
 
 fn user_dir() -> Option<std::path::PathBuf> {
     RimeRuntime::current().map(|rt| rt.options().user_data_dir.clone())
-}
-
-fn phrase_index() -> Option<&'static PhraseIndex> {
-    let dir = user_dir()?;
-    complete::index(&dir.join("soup_pinyin.dict.yaml"))
 }
 
 fn initials_table() -> std::collections::HashMap<char, String> {

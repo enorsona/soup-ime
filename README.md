@@ -124,7 +124,11 @@ soup-ime 每次启动会把 `rime/` 和 `data/*/` 同步到 Rime 用户目录：
 单字母输入时不给英文候选；每个声母有一个固定的首选字（s→是、d→的、w→我…，表在 `rime/soup_initials.yaml`，个人覆盖写 `soup_initials.custom.yaml`，不受用户词频学习影响）。
 中文 / 日文模式下直接打英文单词会给英文候选（SCOWL 词表；拼音拼不成像样的词时英文靠前，好的中文/日文候选不会被抢首位；≥5 个字母给前缀补全，如 compu → computer）。
 输入串拼出符号名时（`youjiantou` 右箭头、`yuedengyu` 约等于、日文 `yajirushi` やじるし），第 5 个候选固定是该符号（→ ≈ →），按 5 上屏。
-日志：`~/Library/Logs/SoupIME/soup-ime.log`（启动/错误）、`latency.log`（每键一行，每 200 键一段 p50/p95 统计）、Rime 自身日志。
+
+在全拼或日文模式下以大写字母开头可以直接组英文单词。数字对应候选时仍然选词（如 `Compu4` → `Computer`），没有对应候选时则保留数字（如 `HTTP2`、`Win9`）。继续输入数字和字母可以组成完整标识符，回车提交原文。Tab 会先提交英文，再交给当前应用。
+
+macOS 将启动和错误信息写入 `~/Library/Logs/SoupIME/soup-ime.log`。输入延迟默认只在内存中统计。如需写入文件，可在 `soup-ime.toml` 顶层设置 `latency_log` 为新文件的绝对路径。默认每 200 键追加一次各阶段样本数、p50、p95 和最大耗时，不记录按键值或时间戳。移除配置后重启输入法即可关闭。旧版的 `~/Library/Logs/SoupIME/latency.log` 可能包含历史按键，升级会保留该文件，请勿随诊断材料分享。
+
 Rime 用户目录：`~/Library/Application Support/SoupIME/rime`（不碰 `~/Library/Rime` 和鼠须管）。
 
 环境变量：`SOUP_RIME_LIB`（librime 路径）。

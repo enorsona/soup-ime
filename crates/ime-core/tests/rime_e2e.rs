@@ -701,3 +701,61 @@ fn english_selection_with_releases() {
     }
     ime.engine_mut().select_schema("soup_pinyin");
 }
+
+#[test]
+fn english_digits_without_a_candidate_stay_in_the_word() {
+    let _g = serial();
+    let Some(rt) = runtime() else { return };
+    let mut ime = ImeState::new(RimeEngine::new(rt).unwrap());
+    for schema in ["soup_pinyin", "soup_japanese"] {
+        assert!(ime.engine_mut().select_schema(schema));
+        for text in ["HTTP2", "GPT4", "Win9", "HTTP201", "Win9x"] {
+            for c in text.chars() {
+                let (u, _) = ime.on_key(KeyEvent::press(c as u32));
+                assert!(u.handled && u.commit.is_none(), "{text}: {c}");
+                ime.on_key(KeyEvent::release(c as u32));
+            }
+            assert_eq!(ime.current().preedit.as_ref().unwrap().text, text);
+            let (u, _) = ime.on_key(KeyEvent::press(keysym::RETURN));
+            assert_eq!(u.commit.as_deref(), Some(text));
+            assert!(u.snapshot.preedit.is_none());
+        }
+
+        typ(&mut ime, "Compu");
+        ime.on_key(KeyEvent::press(0xffb0)); // 小键盘 0
+        ime.on_key(KeyEvent::press(keysym::BACKSPACE));
+        assert_eq!(commit_digit(&mut ime, '4').as_deref(), Some("Computer"));
+
+        typ(&mut ime, "HTTP2");
+        ime.on_key(KeyEvent::press(keysym::DOWN));
+        let (u, _) = ime.on_key(KeyEvent::press(keysym::SPACE));
+        assert_eq!(u.commit.as_deref(), Some("HTTP2"));
+    }
+    ime.engine_mut().select_schema("soup_pinyin");
+}
+
+#[test]
+fn alternative_sentences_can_be_selected_and_committed() {
+    let _g = serial();
+    let Some(rt) = runtime() else { return };
+    let mut ime = ImeState::new(RimeEngine::new(rt).unwrap());
+    let pinyin = "qingwencantingzainali";
+    let digits = t9::to_digits(pinyin).unwrap();
+    for (schema, input, keys) in [
+        ("soup_t9", digits.as_str(), b"asdfghj"),
+        ("soup_pinyin", pinyin, b"1234567"),
+    ] {
+        assert!(ime.engine_mut().select_schema(schema));
+        typ(&mut ime, input);
+        let choices = texts(&ime);
+        let target = "请问餐厅在哪里";
+        let index = choices
+            .iter()
+            .take(5)
+            .position(|text| text == target)
+            .unwrap_or_else(|| panic!("{schema}: {choices:?} lacks {target}"));
+        let (u, _) = ime.on_key(KeyEvent::press(keys[index] as u32));
+        assert_eq!(u.commit.as_deref(), Some(target));
+        assert!(u.snapshot.preedit.is_none());
+    }
+}

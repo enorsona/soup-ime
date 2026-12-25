@@ -6,7 +6,7 @@
 schema:
   schema_id: soup_t9
   name: 九宫格
-  version: "0.1"
+  version: "0.2"
   author:
     - soup-ime contributors
   description: |
@@ -54,6 +54,8 @@ translator:
   user_dict: soup_t9
   enable_user_dict: true
   enable_sentence: true
+  max_homophones: 2          # 组句时保留第二种同音写法
+  max_sentences: 4           # 每页 7 项，给分段选词留出位置
   enable_completion: true
   spelling_hints: 0
 
