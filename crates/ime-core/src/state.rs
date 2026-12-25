@@ -34,6 +34,7 @@ enum Action {
 
 pub struct ImeState<E: Engine> {
     engine: E,
+    english: String,
     last: Snapshot,
     /// 当前页显示候选与 Rime 候选的对应。None 表示未改过菜单，按键原样交给引擎。
     actions: Option<Vec<Action>>,
@@ -70,6 +71,7 @@ impl<E: Engine> ImeState<E> {
     pub fn new(engine: E) -> Self {
         Self {
             engine,
+            english: String::new(),
             last: Snapshot::default(),
             actions: None,
             latency: LatencyRecorder::new(4096),
@@ -92,12 +94,27 @@ impl<E: Engine> ImeState<E> {
     /// 平台壳在发出预编辑、贴出候选后继续打点，最后交给 [`LatencyRecorder::record`]。
     pub fn on_key(&mut self, key: KeyEvent) -> (Update, KeyTrace) {
         let mut trace = KeyTrace::begin();
-        let snapshot = if let Some(snap) = self.select_displayed(&key) {
+        let snapshot = if let Some(snap) = self.english_key(key) {
+            self.actions = None;
             snap
+        } else if self.actions.is_some()
+            && digit_index(&key)
+                .is_some_and(|i| !self.last.menu.labels.contains(&((i + 1) % 10).to_string()))
+        {
+            // A skipped numeric label must not re-decorate the already reordered menu.
+            Snapshot {
+                handled: true,
+                commit: None,
+                ..self.last.clone()
+            }
         } else {
-            self.engine.process_key(key)
+            let snapshot = if let Some(snap) = self.select_displayed(&key) {
+                snap
+            } else {
+                self.engine.process_key(key)
+            };
+            self.decorate(snapshot, &key)
         };
-        let snapshot = self.decorate(snapshot, &key);
         trace.mark(Stage::Engine);
         let update = Update {
             handled: snapshot.handled,
@@ -110,11 +127,98 @@ impl<E: Engine> ImeState<E> {
         (update, trace)
     }
 
+    fn english_key(&mut self, key: KeyEvent) -> Option<Snapshot> {
+        let ch = char::from_u32(key.keysym);
+        let plain =
+            key.modifiers.0 & !(Modifiers::SHIFT.0 | Modifiers::LOCK.0 | Modifiers::RELEASE.0) == 0;
+        if self.english.is_empty() {
+            if key.is_release()
+                || !plain
+                || !ch.is_some_and(|c| c.is_ascii_uppercase())
+                || self.last.preedit.is_some()
+            {
+                return None;
+            }
+            let st = self.engine.status();
+            if !matches!(st.schema_id.as_str(), "soup_pinyin" | "soup_japanese")
+                || (st.ascii_mode && !key.modifiers.contains(Modifiers::LOCK))
+            {
+                return None;
+            }
+        }
+        let mut snap = self.last.clone();
+        snap.handled = true;
+        snap.commit = None;
+        if key.is_release() || matches!(key.keysym, keysym::SHIFT_L | keysym::SHIFT_R) {
+            return Some(snap);
+        }
+        if !plain
+            || matches!(
+                key.keysym,
+                keysym::CAPS_LOCK
+                    | keysym::ALT_L
+                    | keysym::ALT_R
+                    | keysym::CONTROL_L
+                    | keysym::CONTROL_R
+                    | keysym::SUPER_L
+            )
+        {
+            // Preserve unfinished text when a shortcut starts.
+            let text = std::mem::take(&mut self.english);
+            let mut result = self.engine.process_key(key);
+            result.commit = Some(text + result.commit.as_deref().unwrap_or(""));
+            return Some(result);
+        }
+        let mut commit = None;
+        if let Some(c) = ch.filter(|c| c.is_ascii_alphabetic() || *c == '\'') {
+            self.english.push(c);
+        } else if key.keysym == keysym::BACKSPACE {
+            self.english.pop();
+        } else if key.keysym == keysym::ESCAPE {
+            self.english.clear();
+        } else if matches!(
+            key.keysym,
+            keysym::UP | keysym::DOWN | keysym::LEFT | keysym::RIGHT
+        ) {
+            let n = snap.menu.candidates.len();
+            let delta = if matches!(key.keysym, keysym::UP | keysym::LEFT) {
+                n - 1
+            } else {
+                1
+            };
+            snap.menu.highlighted = (snap.menu.highlighted + delta) % n;
+            return Some(snap);
+        } else if let Some(i) =
+            digit_index(&key).or_else(|| is_select_space(&key).then_some(snap.menu.highlighted))
+        {
+            let Some(c) = snap.menu.candidates.get(i) else {
+                return Some(snap);
+            };
+            commit = Some(c.text.clone());
+            self.english.clear();
+        } else if matches!(key.keysym, keysym::RETURN | 0xff8d) {
+            commit = Some(std::mem::take(&mut self.english));
+        } else if let Some(c) = ch.filter(|c| c.is_ascii_graphic()) {
+            self.english.push(c);
+            commit = Some(std::mem::take(&mut self.english));
+        } else {
+            return Some(Snapshot {
+                commit: Some(std::mem::take(&mut self.english)),
+                status: self.engine.status(),
+                ..Default::default()
+            });
+        }
+        let mut result = crate::english::menu(&self.english, self.engine.status());
+        result.commit = commit;
+        Some(result)
+    }
+
     /// 数字 / 空格选的是**显示**候选；必要时改送给 Rime 或直接上屏。
     fn select_displayed(&mut self, key: &KeyEvent) -> Option<Snapshot> {
         let actions = self.actions.as_ref()?;
         let i = if let Some(i) = digit_index(key) {
-            i
+            let label = ((i + 1) % 10).to_string();
+            self.last.menu.labels.iter().position(|l| *l == label)?
         } else if is_select_space(key) {
             self.last.menu.highlighted
         } else {
@@ -165,6 +269,7 @@ impl<E: Engine> ImeState<E> {
             }
         }
         if !single && (pinyin || japanese) {
+            changed |= rank_english(&mut snap, &mut actions);
             let schema = snap.status.schema_id.clone();
             changed |= insert_symbol(&mut snap, &mut actions, &schema, &pre);
         }
@@ -173,7 +278,9 @@ impl<E: Engine> ImeState<E> {
             return snap;
         }
         // 刚打了字母：高亮留在首选。方向键：跟着 Rime 原来的那一项走。
-        if is_letter_key(key) {
+        if key.is_release() && self.last.menu.candidates == snap.menu.candidates {
+            snap.menu.highlighted = self.last.menu.highlighted;
+        } else if is_letter_key(key) || key.keysym == keysym::BACKSPACE {
             snap.menu.highlighted = 0;
         } else if let Some(h) = actions
             .iter()
@@ -184,16 +291,32 @@ impl<E: Engine> ImeState<E> {
             snap.menu.highlighted = snap.menu.highlighted.min(actions.len().saturating_sub(1));
         }
         relabel(&mut snap, actions.len());
+        if let Some(i) = snap
+            .menu
+            .candidates
+            .iter()
+            .position(|c| complete::is_english_word(&c.text))
+        {
+            if i < 2 {
+                for (j, l) in snap.menu.labels[i..].iter_mut().enumerate() {
+                    *l = ((j + 3) % 10).to_string();
+                }
+            }
+        }
         self.actions = Some(actions);
         snap
     }
 
     /// 失焦/切换应用时调用。返回是否需要清空预编辑与候选窗。
     pub fn reset(&mut self) -> bool {
+        self.english.clear();
         self.actions = None;
         self.engine.reset();
         let dirty = self.last.preedit.is_some() || !self.last.menu.is_empty();
-        self.last = Snapshot::default();
+        self.last = Snapshot {
+            status: self.engine.status(),
+            ..Default::default()
+        };
         dirty
     }
 }
@@ -217,6 +340,27 @@ fn phrase_index() -> Option<&'static PhraseIndex> {
 
 fn initials_table() -> std::collections::HashMap<char, String> {
     user_dir().map(|d| initials::table(&d)).unwrap_or_default()
+}
+
+// Keep the action permutation identical to the displayed order.
+fn rank_english(snap: &mut Snapshot, actions: &mut [Action]) -> bool {
+    let candidates = &mut snap.menu.candidates;
+    let mut native = 0;
+    for i in 0..candidates.len() {
+        if !complete::is_english_word(&candidates[i].text) {
+            candidates[native..=i].rotate_right(1);
+            actions[native..=i].rotate_right(1);
+            native += 1;
+        }
+    }
+    if native == candidates.len() {
+        return false;
+    }
+    if native > 2 {
+        candidates[2..=native].rotate_right(1);
+        actions[2..=native].rotate_right(1);
+    }
+    true
 }
 
 fn strip_english(snap: &mut Snapshot, actions: &mut Vec<Action>) -> bool {
@@ -382,6 +526,25 @@ mod tests {
         assert!(!u.handled && !u.preedit_changed && !u.menu_changed);
     }
 
+    #[test]
+    fn sparse_english_label_preserves_actions() {
+        let mut s = ImeState::new(MockEngine::new());
+        let mut snap = Snapshot::default();
+        snap.status.schema_id = "soup_japanese".into();
+        snap.preedit = Some(crate::Preedit {
+            text: "hello".into(),
+            ..Default::default()
+        });
+        snap.menu.candidates = vec![Candidate::new("hello"), Candidate::new("へ")];
+        s.last = s.decorate(snap, &KeyEvent::press(111));
+        assert_eq!(s.last.menu.labels, ["1", "3"]);
+        let before = s.last.menu.clone();
+        assert_eq!(s.on_key(KeyEvent::press(50)).0.snapshot.menu, before);
+        assert!(matches!(
+            s.actions.unwrap().as_slice(),
+            [Action::Rime(1), Action::Rime(0)]
+        ));
+    }
     #[test]
     fn reset_clears() {
         let mut s = ImeState::new(MockEngine::new());

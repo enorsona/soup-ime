@@ -78,6 +78,57 @@ pub fn passthrough_text(
     (system.as_deref() != Some(text.as_str())).then_some(text)
 }
 
+#[derive(Default)]
+struct Keys {
+    down: HashSet<u32>,
+    forwarded: HashSet<u32>,
+    time: u32,
+}
+
+impl Keys {
+    fn edge(&mut self, time: u32, key: u32, pressed: bool) -> bool {
+        self.time = time;
+        if pressed {
+            self.down.insert(key)
+        } else {
+            self.down.remove(&key)
+        }
+    }
+
+    fn send(&mut self, key: u32, pressed: bool) -> bool {
+        if pressed {
+            self.forwarded.insert(key)
+        } else {
+            self.forwarded.remove(&key)
+        }
+    }
+
+    fn release_all(&mut self, mut release: impl FnMut(u32, u32)) {
+        self.down.clear();
+        for key in self.forwarded.drain() {
+            release(self.time, key);
+        }
+    }
+}
+
+// Only text, deletion and navigation repeat. Never repeat a selection or activation.
+fn repeatable(sym: Option<u32>, mods: Modifiers) -> bool {
+    mods.0 & !(Modifiers::SHIFT.0 | Modifiers::LOCK.0) == 0
+        && matches!(
+            sym,
+            Some(
+                65..=90
+                | 97..=122
+                | keysym::BACKSPACE
+                | keysym::DELETE
+                | keysym::LEFT
+                | keysym::RIGHT
+                | keysym::UP
+                | keysym::DOWN,
+            )
+        )
+}
+
 struct App {
     ime: ImeState<Box<dyn Engine>>,
     renderer: Renderer,
@@ -93,6 +144,7 @@ struct App {
     popup: Option<(WlSurface, ZwpInputPopupSurfaceV2)>,
     popup_scale: i32,
     last_snapshot: Option<ime_core::Snapshot>,
+    focus_changed: bool,
     pending_active: bool,
     active: bool,
     pending_sensitive: bool,
@@ -104,8 +156,7 @@ struct App {
     /// 方案固定布局（中文 US / 日文 JIS）
     layouts: SchemeLayouts,
     chord: AltShiftChord,
-    /// 按下时已转发给应用的键，松开也要转发
-    forwarded: HashSet<u32>,
+    held: Keys,
     /// 按下时由我们直接上屏了字符的键，松开时吞掉
     swallowed: HashSet<u32>,
     repeat_rate: i32,
@@ -119,17 +170,35 @@ struct App {
 }
 
 impl App {
-    fn apply_activation(&mut self) {
-        self.sensitive = self.pending_sensitive;
-        if self.pending_active == self.active {
-            if self.sensitive && self.ime.reset() {
-                self.hide_popup();
-            }
-            return;
-        }
-        self.active = self.pending_active;
+    fn release_keys(&mut self) {
         self.stop_repeat();
         self.chord.reset();
+        self.swallowed.clear();
+        let vk = self.vk.as_ref().filter(|_| self.vk_has_keymap);
+        self.held.release_all(|time, k| {
+            if let Some(v) = vk {
+                v.key(time, k, 0);
+            }
+        });
+        if let Some(v) = vk {
+            v.modifiers(0, 0, 0, 0);
+        }
+        let _ = self.conn.flush();
+    }
+
+    fn apply_activation(&mut self) {
+        let boundary = std::mem::take(&mut self.focus_changed)
+            || self.active != self.pending_active
+            || self.sensitive != self.pending_sensitive;
+        if !boundary {
+            return;
+        }
+        self.release_keys();
+        self.sensitive = self.pending_sensitive;
+        self.active = self.pending_active;
+        if self.ime.reset() {
+            self.hide_popup();
+        }
         if self.active {
             if self.grab.is_none() {
                 self.grab = Some(self.input_method.grab_keyboard(&self.qh, ()));
@@ -141,15 +210,8 @@ impl App {
                     .get_input_popup_surface(&surface, &self.qh, ());
                 self.popup = Some((surface, popup));
             }
-        } else {
-            if let Some(g) = self.grab.take() {
-                g.release();
-            }
-            self.forwarded.clear();
-            self.swallowed.clear();
-            if self.ime.reset() {
-                self.hide_popup();
-            }
+        } else if let Some(g) = self.grab.take() {
+            g.release();
         }
     }
 
@@ -184,7 +246,14 @@ impl App {
     }
 
     fn on_key(&mut self, time: u32, key: u32, state: WEnum<wl_keyboard::KeyState>) {
-        let pressed = matches!(state, WEnum::Value(wl_keyboard::KeyState::Pressed));
+        let pressed = match state {
+            WEnum::Value(wl_keyboard::KeyState::Pressed) => true,
+            WEnum::Value(wl_keyboard::KeyState::Released) => false,
+            _ => return,
+        };
+        if !self.active || !self.held.edge(time, key, pressed) {
+            return;
+        }
         // 按下任何键、或松开正在重复的键，都停止重复
         if (pressed && self.repeat_key.is_some()) || (!pressed && self.repeat_key == Some(key)) {
             self.stop_repeat();
@@ -236,7 +305,7 @@ impl App {
             if self.swallowed.remove(&key) {
                 return;
             }
-            if self.forwarded.contains(&key) {
+            if self.held.forwarded.contains(&key) {
                 self.forward(time, key, false);
                 return;
             }
@@ -254,7 +323,7 @@ impl App {
         let (sym, mods, text) = self.translate(key);
         if let Some(sym) = sym {
             if self.feed(KeyEvent::with(sym, mods)) {
-                if first {
+                if first && repeatable(Some(sym), mods) {
                     self.start_repeat(key);
                 }
                 return true;
@@ -267,7 +336,9 @@ impl App {
             let _ = self.conn.flush();
             if first {
                 self.swallowed.insert(key);
-                self.start_repeat(key);
+                if repeatable(sym, mods) {
+                    self.start_repeat(key);
+                }
             }
             return true;
         }
@@ -306,12 +377,10 @@ impl App {
     }
 
     fn forward(&mut self, time: u32, key: u32, pressed: bool) {
-        if pressed {
-            self.forwarded.insert(key);
-        } else if !self.forwarded.remove(&key) {
-            return;
-        }
         if let (Some(vk), true) = (&self.vk, self.vk_has_keymap) {
+            if !self.held.send(key, pressed) {
+                return;
+            }
             vk.key(time, key, pressed as u32);
             let _ = self.conn.flush();
         }
@@ -320,8 +389,8 @@ impl App {
     /// 热路径。
     fn feed(&mut self, key: KeyEvent) -> bool {
         let (u, mut trace) = self.ime.on_key(key);
-        if !u.handled {
-            return false;
+        if u.commit.is_none() && !u.preedit_changed && !u.menu_changed {
+            return u.handled;
         }
         self.send_text(&u);
         trace.mark(Stage::PreeditSent);
@@ -335,7 +404,7 @@ impl App {
         if self.report_every > 0 && self.keys % self.report_every == 0 {
             eprint!("{}", self.ime.latency.report());
         }
-        true
+        u.handled
     }
 
     fn send_text(&mut self, u: &Update) {
@@ -432,6 +501,9 @@ impl App {
                 .join("\n"),
             "schema" => {
                 if self.ime.engine_mut().select_schema(arg.trim()) {
+                    self.stop_repeat();
+                    self.ime.reset();
+                    self.hide_popup();
                     "ok".into()
                 } else {
                     "error: unknown schema".into()
@@ -586,6 +658,7 @@ pub fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
         popup: None,
         popup_scale: 1,
         last_snapshot: None,
+        focus_changed: false,
         pending_active: false,
         active: false,
         pending_sensitive: false,
@@ -595,7 +668,7 @@ pub fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
         xkb: None,
         layouts: SchemeLayouts::load(&config.layouts.chinese, &config.layouts.japanese),
         chord: AltShiftChord::default(),
-        forwarded: HashSet::new(),
+        held: Keys::default(),
         swallowed: HashSet::new(),
         repeat_rate: 25,
         repeat_delay: 600,
@@ -614,6 +687,7 @@ pub fn run(args: Vec<String>) -> Result<(), Box<dyn std::error::Error>> {
         event_loop.dispatch(None, &mut app)?;
         conn.flush()?;
     }
+    app.release_keys();
     let _ = std::fs::remove_file(control::socket_path());
     Ok(())
 }
@@ -646,7 +720,10 @@ impl Dispatch<ZwpInputMethodV2, ()> for App {
                 // activate 之后的状态从默认值开始，没收到 content_type 就是普通文本
                 app.pending_sensitive = false;
             }
-            Event::Deactivate => app.pending_active = false,
+            Event::Deactivate => {
+                app.pending_active = false;
+                app.focus_changed = true;
+            }
             Event::ContentType { hint, purpose } => {
                 app.pending_sensitive = is_sensitive(u32::from(hint), u32::from(purpose));
             }
@@ -666,13 +743,16 @@ impl Dispatch<ZwpInputMethodV2, ()> for App {
 impl Dispatch<ZwpInputMethodKeyboardGrabV2, ()> for App {
     fn event(
         app: &mut Self,
-        _: &ZwpInputMethodKeyboardGrabV2,
+        grab: &ZwpInputMethodKeyboardGrabV2,
         event: zwp_input_method_keyboard_grab_v2::Event,
         _: &(),
         _: &Connection,
         _: &QueueHandle<Self>,
     ) {
         use zwp_input_method_keyboard_grab_v2::Event;
+        if app.grab.as_ref() != Some(grab) {
+            return;
+        }
         match event {
             Event::Keymap { format, fd, size } => {
                 // 合成器在还没有键盘时会发 no_keymap（size 0）：不能转给虚拟键盘（wlroots 会以 no memory 断开连接）
@@ -767,6 +847,45 @@ delegate_noop!(App: ZwpVirtualKeyboardV1);
 mod tests {
     use super::*;
 
+    #[test]
+    fn edges_and_focus_loss() {
+        let mut k = Keys::default();
+        for code in [28, 42, 30] {
+            assert!(k.edge(1, code, true));
+            assert!(!k.edge(2, code, true));
+            if code != 30 {
+                assert!(k.send(code, true));
+                assert!(!k.send(code, true));
+            }
+        }
+        let mut out = vec![];
+        for _ in 0..2 {
+            k.release_all(|_, c| out.push(c));
+        }
+        out.sort();
+        assert_eq!(out, [28, 42]);
+        assert!(!k.edge(3, 28, false));
+        assert!(!k.send(28, false));
+        assert!(k.edge(4, 28, true));
+        assert!(k.send(28, true));
+        assert!(k.edge(5, 28, false));
+        assert!(k.send(28, false));
+    }
+    #[test]
+    fn repeat_policy() {
+        for sym in [
+            keysym::RETURN,
+            0xff8d,
+            keysym::SPACE,
+            keysym::TAB,
+            51,
+            keysym::ESCAPE,
+        ] {
+            assert!(!repeatable(Some(sym), Modifiers::NONE));
+        }
+        assert!(repeatable(Some(keysym::BACKSPACE), Modifiers::NONE));
+        assert!(!repeatable(Some(65), Modifiers::CONTROL));
+    }
     #[test]
     fn sensitive_fields_bypass() {
         assert!(is_sensitive(0, PURPOSE_PASSWORD));

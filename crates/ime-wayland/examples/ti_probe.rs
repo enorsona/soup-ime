@@ -288,6 +288,8 @@ mod imp {
                 continue;
             }
             match tok.as_str() {
+                "caps-on" => vk.modifiers(0, 0, 2, 0),
+                "caps-off" => vk.modifiers(0, 0, 0, 0),
                 "shift" => {
                     key(42, true, 0);
                     vk.modifiers(1, 0, 0, 0);

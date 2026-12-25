@@ -454,14 +454,14 @@ fn english_completion_and_named_symbols() {
     let mut ime = ImeState::new(RimeEngine::new(rt).unwrap());
     assert!(ime.engine_mut().select_schema("soup_pinyin"));
 
-    // 英文：拼音拼不成像样的词时英文靠前；上屏的就是单词本身
+    // 英文：中日首屏固定第 3 位；上屏的就是单词本身
     typ(&mut ime, "hello");
     let c = texts(&ime);
     let pos = c
         .iter()
         .position(|t| t == "hello")
         .unwrap_or_else(|| panic!("hello → {c:?}"));
-    assert!(pos < 3, "hello rank {pos}: {c:?}");
+    assert!(pos == 2, "hello rank {pos}: {c:?}");
     assert_eq!(
         commit_digit(&mut ime, char::from(b'1' + pos as u8)).as_deref(),
         Some("hello")
@@ -553,7 +553,7 @@ fn english_completion_and_named_symbols() {
         assert_eq!(texts(&ime)[0], "日本語");
         ime.on_key(KeyEvent::press(keysym::ESCAPE));
         typ(&mut ime, "hello");
-        assert_eq!(texts(&ime)[0], "hello", "{:?}", texts(&ime));
+        assert_eq!(texts(&ime)[2], "hello", "{:?}", texts(&ime));
         ime.on_key(KeyEvent::press(keysym::ESCAPE));
         // 4 个字母以内不做英文前缀补全（desu 不出 desultory）
         typ(&mut ime, "desu");
@@ -637,8 +637,67 @@ fn last_syllable_and_single_letter() {
         assert!(!c.is_empty());
         ime.on_key(KeyEvent::press(keysym::ESCAPE));
         typ(&mut ime, "hello");
-        assert_eq!(texts(&ime)[0], "hello", "{:?}", texts(&ime));
+        assert_eq!(texts(&ime)[2], "hello", "{:?}", texts(&ime));
         ime.on_key(KeyEvent::press(keysym::ESCAPE));
         assert!(ime.engine_mut().select_schema("soup_pinyin"));
     }
+}
+
+#[test]
+fn english_selection_with_releases() {
+    let _g = serial();
+    let Some(rt) = runtime() else { return };
+    let mut ime = ImeState::new(RimeEngine::new(rt).unwrap());
+    for schema in ["soup_pinyin", "soup_japanese"] {
+        assert!(ime.engine_mut().select_schema(schema));
+        for c in "hello".chars() {
+            ime.on_key(KeyEvent::press(c as u32));
+            ime.on_key(KeyEvent::release(c as u32));
+        }
+        assert_eq!(ime.current().menu.highlighted, 0);
+        assert_eq!(texts(&ime)[2], "hello");
+        assert_eq!(commit_digit(&mut ime, '3').as_deref(), Some("hello"));
+        ime.on_key(KeyEvent::press(keysym::SHIFT_L));
+        ime.on_key(KeyEvent::with('C' as u32, Modifiers::SHIFT));
+        ime.on_key(KeyEvent::release('C' as u32));
+        ime.on_key(KeyEvent::release(keysym::SHIFT_L));
+        typ(&mut ime, "ompu");
+        let choices = texts(&ime);
+        assert_eq!(choices[0], "Compu");
+        let idx = choices.iter().position(|s| s == "Computer").unwrap();
+        assert_eq!(
+            commit_digit(&mut ime, (b'1' + idx as u8) as char).as_deref(),
+            Some("Computer")
+        );
+        assert!(!ime.engine().status().ascii_mode);
+        for c in "COMPU".chars() {
+            ime.on_key(KeyEvent::with(c as u32, Modifiers::LOCK));
+        }
+        assert!(texts(&ime).iter().any(|c| c == "COMPUTER"));
+        assert_eq!(
+            ime.on_key(KeyEvent::press(keysym::RETURN))
+                .0
+                .commit
+                .as_deref(),
+            Some("COMPU")
+        );
+        typ(&mut ime, "Ab");
+        ime.on_key(KeyEvent::press(keysym::BACKSPACE));
+        assert_eq!(texts(&ime)[0], "A");
+        ime.on_key(KeyEvent::press(keysym::ESCAPE));
+        assert!(ime.current().preedit.is_none());
+        typ(&mut ime, "Test");
+        ime.reset();
+        assert!(
+            !ime.on_key(KeyEvent::with(
+                'C' as u32,
+                Modifiers::CONTROL | Modifiers::SHIFT
+            ))
+            .0
+            .snapshot
+            .status
+            .composing
+        );
+    }
+    ime.engine_mut().select_schema("soup_pinyin");
 }

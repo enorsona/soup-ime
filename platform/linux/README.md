@@ -54,7 +54,7 @@ journalctl --user -u soup-ime -f        # 看日志
   japanese = "jp"
   ```
 - 不做整词纠错；末音节补全（gongne / gongnen → 功能）；单字母首位固定（s → 是、d → 的……，表在 `soup_initials.yaml`），单字母不出英文；
-  英文单词候选；指名符号固定在第 5 位（youjiantou → →）。
+  中日首屏首个英文候选用 3 选择（母语候选不足两项时跳号）；指名符号固定在第 5 位（youjiantou → →）。
 - 密码框（应用声明 password / pin，或 hidden / sensitive 提示）自动直通，不进输入法。
 - 引擎吃掉的键（比如组字时按住 BackSpace）由守护进程按合成器给的重复速率自己重复。
 
@@ -80,6 +80,12 @@ echo candidates | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/soup-ime.sock
 echo latency    | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/soup-ime.sock
 echo quit       | socat - UNIX-CONNECT:$XDG_RUNTIME_DIR/soup-ime.sock
 ```
+
+## 大写选词与按键保护
+
+在拼音或日文模式下，用 Shift 加字母或 Caps Lock 以大写开头输入，进入当前单词的英文选词。第 1 项保留原文，后续项提供英文补全。数字选词，方向键移动后按空格确认，回车提交原文，Esc 取消。单击 Shift 仍切换直通模式。
+
+输入法在失焦时补发已转发键的松开事件，并过滤重复按下。输入法内部只对字母、删除和方向键启动长按重复。直接转发给应用的按键仍遵循应用的长按规则。
 
 ## 已知限制
 

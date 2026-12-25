@@ -3,7 +3,7 @@
 # 用 platform/linux/build-pkg.sh 构建：它把当前仓库打成源码包放到 PKGBUILD 旁边，再调用 makepkg。
 pkgname=soup-ime
 pkgver=0.1.0
-pkgrel=1
+pkgrel=2
 pkgdesc="Soup IME: standalone Rust Wayland input method (input-method-v2) with librime — Chinese pinyin / Japanese / English"
 arch=('x86_64' 'aarch64')
 url="https://github.com/enorsona/soup-ime"

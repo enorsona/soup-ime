@@ -6,6 +6,7 @@
 pub mod complete;
 pub mod config;
 pub mod engine;
+mod english;
 pub mod initials;
 pub mod key;
 pub mod latency;

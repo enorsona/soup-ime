@@ -1,0 +1,25 @@
+ctl:schema soup_pinyin
+ctl:status
+w o m e n
+ctl:candidates
+space
+h e l l o
+ctl:candidates
+hold:3:900
+S-h e l l
+ctl:candidates
+3
+caps-on c o m p u caps-off
+ctl:candidates
+enter
+altshift
+ctl:status
+h e l l o
+ctl:candidates
+3
+S-c o m p u
+ctl:candidates
+4
+altshift
+ctl:status
+hold:enter:900
